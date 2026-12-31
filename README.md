@@ -66,6 +66,12 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **The stands have faces.** The far crowd's heads no longer go black under the arena lights
+  (they read as dark balls with a lit cap); faces catch the light and shoulders slope into the neck.
+- **Palms without the shimmer.** Fewer, broader leaflets: the crowns read as plumes at a distance
+  and cost half the triangles.
+- **Swipes steer as much as swings.** iPhone swipe direction now places the ball as strongly as a
+  Club swing (aim weight 0.35 -> 0.5).
 - **Real people at the court.** The people on the club's benches, the stadium's umpire and ball
   kids and the terrace at the beach are the same realistic athletes as the players (seated or
   standing, breathing, clapping), and their heads follow the ball. High and Ultra quality; the

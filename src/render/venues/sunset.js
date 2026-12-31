@@ -136,7 +136,11 @@ function palmCrownGeometry(rng, top) {
     const c = age > 0.92 ? dry : green.clone().lerp(dark, rng() * 0.5);
     // Round 6: leaflets are tapered blades (3 triangles), in two ranks per side folded up and down
     // into the V of a Phoenix frond, and dense enough to read as a plume rather than a fishbone.
-    const steps = 32;
+    // Round 7: fewer, broader leaflets (18 a side and rank, about 14 cm across at the middle
+    // instead of 6). At the 20-30 m the palms stand from the player the thin blades were under
+    // a pixel wide and the crowns shimmered; broad overlapping ones read as a solid plume, and
+    // the crown costs half the triangles.
+    const steps = 18;
     const tipC = c.clone().lerp(new THREE.Color(0x8fa45a), 0.25);
     for (let k = 0; k < steps; k++) {
       const s = 0.3 + (k / steps) * (L - 0.3);
@@ -147,7 +151,7 @@ function palmCrownGeometry(rng, top) {
       for (const sgn of [-1, 1]) {
         for (const rank of [0.28, -0.42]) {
           const dirL = side.clone().multiplyScalar(sgn).addScaledVector(tng, 0.5 + rng() * 0.15).addScaledVector(up, rank + (rng() - 0.5) * 0.15).normalize();
-          const w0 = 0.012, w1 = 0.03;
+          const w0 = 0.03, w1 = 0.075;
           const shade = 0.85 + rng() * 0.3;
           const cb = c.clone().multiplyScalar(0.75 * shade), cm = c.clone().multiplyScalar(shade), ct = tipC.clone().multiplyScalar(shade);
           const a = push(v.copy(p).addScaledVector(tng, -w0), cb);

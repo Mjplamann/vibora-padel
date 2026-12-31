@@ -72,7 +72,8 @@ export const TOUCH = Object.freeze({
 });
 
 /** World settings swipe mode keeps (applied every tick; app/game.js may also pass them as overrides). */
-export const TOUCH_OVERRIDES = Object.freeze({ latency: 0, hitMode: 'timing', swingDirWeight: 0.35 });
+// swingDirWeight 0.35 -> 0.5 (round 7): the swipe's direction places the ball as strongly as a Club swing does.
+export const TOUCH_OVERRIDES = Object.freeze({ latency: 0, hitMode: 'timing', swingDirWeight: 0.5 });
 
 const { createTimingJudge, timingConfig, flightKeyOf, contactTimeFor, TIMING } = SA;
 

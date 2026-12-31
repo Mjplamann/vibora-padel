@@ -97,7 +97,8 @@ describe('swipe-only tuning never reaches camera play', () => {
   });
 
   test('the swipe aim weight is a touch override only', () => {
-    assert.equal(TOUCH_OVERRIDES.swingDirWeight, 0.35);
+    assert.equal(TOUCH_OVERRIDES.swingDirWeight, 0.5);
+    assert.ok(TOUCH_OVERRIDES.swingDirWeight >= ASSIST.club.swingDirWeight, 'a swipe steers at least as much as a Club swing');
     assert.equal(TOUCH_OVERRIDES.hitMode, 'timing');
   });
 });

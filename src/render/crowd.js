@@ -170,6 +170,9 @@ const FRAG = /* glsl */ `
     float waist = 0.15 * sc, chest = 0.19 * sc;
     float ty = clamp((p.y - hipY) / max(shY - hipY, 1e-3), 0.0, 1.0);
     float halfT = mix(waist, chest, smoothstep(0.1, 0.8, ty));
+    // Round 7: the shoulders slope into the neck. A torso that kept its full width to a flat top
+    // read as the back of an armchair from the court.
+    halfT *= 1.0 - 0.42 * smoothstep(0.8, 1.0, ty);
     float dTorso = sdBox(p - vec2(0.0, (hipY + shY) * 0.5 - 0.01), vec2(halfT, (shY - hipY) * 0.5 + 0.01), 0.06);
     float dNeck = sdBox(p - vec2(0.0, shY + 0.045), vec2(0.045 * sc, 0.05), 0.02);
     vec2 hc = vec2(0.0, headY);
@@ -213,7 +216,10 @@ const FRAG = /* glsl */ `
     col = mix(col, sleeveCol, cFore); N = mix(N, nFo, cFore); a = max(a, cFore);
     col = mix(col, vSkin, cHand); a = max(a, cHand);
     vec2 hq = (p - hc) / (0.1 * sc);
-    vec3 nH = vec3(hq * vec2(0.92, 1.1), sqrt(max(0.02, 1.0 - dot(hq, hq))));
+    // Round 7: a face is a front, not the underside of a ball. With a sphere's normal the lower
+    // half of every head pointed at the floor and went black under the arena's top light (dark
+    // balls with a lit cap); the normal now leans up and forward like a brow and cheeks.
+    vec3 nH = vec3(hq.x * 0.92, hq.y * 0.5 + 0.32, sqrt(max(0.02, 1.0 - dot(hq, hq))));
     // Face: soft eye sockets and a lit brow / nose ridge (no cartoon features).
     float ey = (p.y - headY - 0.005) / 0.018;
     float eyes = exp(-ey * ey) * smoothstep(0.012, 0.03, abs(p.x)) * smoothstep(0.075, 0.04, abs(p.x));
@@ -239,7 +245,9 @@ const FRAG = /* glsl */ `
     // Crowds read less saturated than their shirts under arena light; a per-person exposure jitter.
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(lum), col, uSat);
-    vec3 c = col * (uKey * ndl + hemi) * occ * uLight * vMisc.x * (0.88 + 0.24 * fract(vMisc.z * 13.7 + vPose.w * 9.1));
+    // Skin keeps a little bounce light (the lit court in front of the stands) so faces stay faces.
+    float bounce = 0.14 * max(cHead, cHand);
+    vec3 c = col * (uKey * ndl + hemi + bounce) * occ * uLight * vMisc.x * (0.88 + 0.24 * fract(vMisc.z * 13.7 + vPose.w * 9.1));
     float hz = 1.0 - exp(-uHaze.w * uHaze.w * vDist * vDist);
     c = mix(c, uHaze.rgb, hz);
     if (uA2C < 0.5 && a < 0.5) discard;
