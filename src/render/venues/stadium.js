@@ -6,7 +6,7 @@
 // players' benches complete the picture.
 import * as THREE from 'three';
 import { COURT } from '../../config.js';
-import { ledBannerTexture } from '../textures.js';
+import { ledBannerTexture, softSpriteTexture } from '../textures.js';
 import { boxAt, merge, tint, disposeTree, seeded, keepSet, floorPlane, floorAround, courtFootprints } from './common.js';
 import { createCrowd, randomLook } from '../crowd.js';
 
@@ -342,7 +342,7 @@ function buildLights(group, mats, q) {
 /** Faint light shafts under the fixtures (additive cones, no depth write). */
 function buildBeams(group) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uA: { value: 0.05 } },
+    uniforms: { uA: { value: 0.1 } },
     vertexShader: `varying float vY; varying vec3 vN; varying vec3 vV;
       void main(){ vY = position.y; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying float vY; varying vec3 vN; varying vec3 vV; uniform float uA;
@@ -424,6 +424,7 @@ export function buildStadium(ctx) {
   group.add(new THREE.Mesh(boxAt(S.w + 0.6, S.h + 0.6, 0.5, 0, S.y, S.z - 0.3), mats.props));
   // Round 6: a centre-hung video cube over the court (four LED faces, high above the lob ceiling)
   // and four sports-light banks in the roof corners; the arena's haze below gives them depth.
+  const glarePoints = [];
   const cubeY = 19.5, cw = 3.6, ch = 2.2;
   const cubeMat = makeLedMaterial(banner, { height: ch * 0.4, gain: 1.15, pitch: 0.02, segLen: cw, band: [0.5, 0.32] });
   const cube = ribbon([[-cw / 2, cw / 2], [cw / 2, cw / 2], [cw / 2, -cw / 2], [-cw / 2, -cw / 2], [-cw / 2, cw / 2]], cubeY - ch / 2, cubeY + ch / 2);
@@ -454,9 +455,48 @@ export function buildStadium(ctx) {
         }
       }
     }
+    // Round 7: broadcast floods flanking the big screen at both ends, low enough to sit in the
+    // player's view. From the baseline the roof banks are out of the picture, so the arena above
+    // the stands read as a black void; these give the night-match look (lamp heads over the
+    // bloom threshold, a soft halo hanging in the haze).
+    for (const sz of [-1, 1]) {
+      for (const sx of [-1, 1]) {
+        const bx = sx * 11.2, by = 11.4, bz = sz * 27.6;
+        const yaw = sz < 0 ? 0 : Math.PI, tilt = 0.28;
+        const turn = sx * sz * 0.3;
+        fr.push(tint(boxAt(3.6, 1.7, 0.3, bx, by, bz, { rotY: yaw + turn, rotX: -sz * tilt }), dark));
+        fr.push(tint(boxAt(0.12, ARENA.roof - by - 0.8, 0.12, bx, (ARENA.roof + by + 0.8) / 2, bz), new THREE.Color(0x1c1f25)));
+        for (let i = 0; i < 6; i++) {
+          for (let j = 0; j < 3; j++) {
+            const d = new THREE.CircleGeometry(0.2, 14);
+            const e = new THREE.Euler(tilt, yaw + turn, 0, 'YXZ');
+            d.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(e));
+            const off = new THREE.Vector3((i - 2.5) * 0.55, (j - 1) * 0.5, 0.17).applyEuler(e);
+            d.translate(bx + off.x, by + off.y, bz + off.z);
+            faces.push(tint(d, new THREE.Color(1.0, 0.97, 0.92).multiplyScalar(26)));
+          }
+        }
+        glarePoints.push([bx, by, bz - sz * 0.4]);
+      }
+    }
     group.add(Object.assign(new THREE.Mesh(merge(fr), mats.props), { name: 'roof-rigging' }));
     group.add(Object.assign(new THREE.Mesh(merge(faces), mats.glow), { name: 'light-banks' }));
   }
+  // Halos of the floods: additive sprites, hidden while the venue's light probes are captured.
+  const glares = new THREE.Group();
+  glares.name = 'flood-glares';
+  {
+    const tex = softSpriteTexture({ size: 128, hardness: 0.0 });
+    const gm = new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(1.0, 0.95, 0.86).multiplyScalar(1.6), transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    for (const [x, y, z] of glarePoints) {
+      const sp = new THREE.Sprite(gm);
+      sp.position.set(x, y, z);
+      sp.scale.set(7.5, 4.6, 1);
+      sp.renderOrder = 8;
+      glares.add(sp);
+    }
+  }
+  group.add(glares);
   const ledMats = [boardMat, fasciaMat, screenMat, cubeMat];
 
   // Spectators: one per seat (a few empty), dimmer further up; the umpire, ball kids, camera crew.
@@ -469,7 +509,7 @@ export function buildStadium(ctx) {
     people.push({ x: s.x, y: s.y, z: s.z, seated: true, ...look, lit });
   };
   for (const s of stands.seats) place(s, 1.05 - s.row * 0.03);
-  for (const s of stands.upperSeats) place(s, 0.62 - s.row * 0.02);
+  for (const s of stands.upperSeats) place(s, 0.5 - s.row * 0.02);
   people.push({ x: -(HW + 1.35), y: 1.48, z: 0, seated: true, shirt: '#16223f', skin: '#c58c6a', hair: '#2e1f16', trousers: '#16181d', scale: 1, cap: 0, lit: 1.1, threshold: 2 });
   for (const [x, z] of [[-(HW + 0.85), -(HL + 0.75)], [HW + 0.85, -(HL + 0.75)], [-(HW + 0.85), HL + 0.75], [HW + 0.85, HL + 0.75], [-(HW + 0.9), -1.4], [HW + 0.9, 1.4]]) {
     people.push({ x, y: -0.26, z, seated: true, shirt: '#d9f03a', skin: '#c58c6a', hair: '#1a1310', trousers: '#16203a', scale: 0.82, cap: 1, lit: 1.1, threshold: 2 });
@@ -482,7 +522,7 @@ export function buildStadium(ctx) {
   const HAZE = 0.016;
   if (scene) scene.fog = new THREE.FogExp2(hazeCol, HAZE);
   const crowd = createCrowd({
-    people, msaa: q.msaa > 0, name: 'stadium-crowd', light: 0xf4f0ff, lightK: 0.62,
+    people, msaa: q.msaa > 0, name: 'stadium-crowd', light: 0xf4f0ff, lightK: 0.46, sat: 0.58,
     keyDir: { x: 0, y: 1, z: 0.15 }, key: 0.8, sky: 0x8d9ab8, ground: 0x1d2230, hemiK: 0.4,
     haze: { color: hazeCol, density: HAZE },
   });
@@ -506,9 +546,9 @@ export function buildStadium(ctx) {
     turf: { dust: 0, wear: 0.45, grain: 0.12, ao: 1, tint: 0xe4ecff },
     glass: { grease: 0.45, felt: 0.6, water: 0 },
     capture: {
-      ambient() { beams.visible = false; faceMesh.visible = false; },
+      ambient() { beams.visible = false; faceMesh.visible = false; glares.visible = false; },
       reflect() { faceMesh.visible = true; },
-      restore() { beams.visible = true; faceMesh.visible = true; },
+      restore() { beams.visible = true; faceMesh.visible = true; glares.visible = true; },
     },
     react(kind, level, info) {
       crowd.react(kind, level);

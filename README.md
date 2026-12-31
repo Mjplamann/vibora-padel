@@ -66,6 +66,13 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **The carpet looks like a padel court.** The turf's tufts no longer line up in rows, so the light
+  streaks that ran down the court are gone: from standing height it is a fine, even grain.
+- **The arena at night.** Broadcast floods flank the big screen at both ends, with halos in the haze
+  and stronger light shafts; the stands sit darker and greyer so the lit court stands out.
+- **Hits have weight.** A hit-stop holds the ball on the strings for 26–76 ms (longer for hard and
+  perfectly timed strokes) and the view kick on full swings is stronger. Off with the system's
+  *Reduce motion* setting.
 - **Nothing covers the ball.** One slim bar at the top and one message line under it; nothing is drawn
   over the middle of the court while a ball is live. Settings → Ball & aids → *Screen text*: **Clean**
   (default) · **Standard** · **Coach**; **H** cycles them in play.

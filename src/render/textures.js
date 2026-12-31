@@ -180,7 +180,7 @@ export const UI_FONT = '"Barlow Semi Condensed", "Arial Narrow", "Helvetica Neue
  */
 export function turfTextures(renderer, { size = 2048, seed = 7 } = {}) {
   const S = 2 ** Math.round(Math.log2(size)); // power of two: wrapped indexing uses a bit mask
-  return cached(`turf:${S}:${seed}:r6b`, () => {
+  return cached(`turf:${S}:${seed}:r7`, () => {
     const k = S / 2048; // pixel scale relative to the reference resolution (0.49 mm / px)
     const rng = createRng(seed);
     const aniso = renderer?.capabilities?.getMaxAnisotropy?.() || 16;
@@ -211,7 +211,7 @@ export function turfTextures(renderer, { size = 2048, seed = 7 } = {}) {
     }
     // Blue fibre dust stains part of the sand.
     for (let i = 0, p = 0; i < S * S; i++, p += 4) {
-      if (rng() < 0.3) {
+      if (rng() < 0.6) {
         color[p] *= 0.62;
         color[p + 1] *= 0.72;
         color[p + 2] = Math.min(255, color[p + 2] * 0.98 + 18);
@@ -242,7 +242,7 @@ export function turfTextures(renderer, { size = 2048, seed = 7 } = {}) {
         const t = s / steps;
         const px = ax + dx * t, py = ay + dy * t;
         const r = (width * (1 - 0.35 * t)) * 0.5;
-        const light = 0.78 + 0.42 * t; // tip catches more light
+        const light = 0.88 + 0.24 * t; // tip catches more light
         const hTop = 0.45 + 0.5 * t;
         const x0 = Math.floor(px - r - 0.5), x1 = Math.ceil(px + r + 0.5);
         const y0 = Math.floor(py - r - 0.5), y1 = Math.ceil(py + r + 0.5);
@@ -275,17 +275,20 @@ export function turfTextures(renderer, { size = 2048, seed = 7 } = {}) {
       // real court) instead of across it, wander (whole cycles per tile, so it still tiles) and
       // scatter by a full gauge. Rows across the view direction are foreshortened to a few pixels
       // at standing distance and beat against the pixel grid as horizontal scanlines.
-      const ph = rng() * Math.PI * 2, amp = gauge * (0.2 + rng() * 0.2), cyc = 2 + ((rng() * 3) | 0);
+      // Round 7: the tufts are scattered over more than two gauges and the fibres splay almost
+      // evenly round the tuft. With tidy rows the sand between them showed as light lines running
+      // down the court, 9.5 mm apart: from standing height the carpet read as streaky corduroy.
+      // A sand-dressed padel carpet looks like a fine, even grain, so no row may survive here.
       for (let y0 = rng() * stitch; y0 < S; y0 += stitch * (0.8 + rng() * 0.4)) {
-        const cy = y0 + (rng() - 0.5) * 3 * k;
-        const cx = x0 + Math.sin((y0 / S) * Math.PI * 2 * cyc + ph) * amp + (rng() - 0.5) * gauge * 0.8;
+        const cy = y0 + (rng() - 0.5) * stitch * 1.2;
+        const cx = x0 + (rng() - 0.5) * gauge * 2.4;
         const cl = clumpAt(cx, cy);
         const lean = Math.PI * 0.5 + (cl - 0.5) * 1.6; // grain direction (+v), wandering by clumps
-        const n = 6 + ((rng() * 4) | 0);
+        const n = 8 + ((rng() * 4) | 0);
         for (let f = 0; f < n; f++) {
-          const a = lean + (rng() - 0.5) * 2.4;
-          const len = (9 + rng() * 11) * k;
-          const shade = clamp(0.25 + 0.5 * cl + (rng() - 0.5) * 0.7, 0, 0.999);
+          const a = lean + (rng() - 0.5) * 5.2;
+          const len = (8 + rng() * 9) * k;
+          const shade = clamp(0.36 + 0.3 * cl + (rng() - 0.5) * 0.34, 0, 0.999);
           splatFibre(cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len, shade, width);
         }
       }

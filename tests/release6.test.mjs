@@ -130,7 +130,7 @@ describe('swing power presentation', () => {
     setTrailPower(null);
     assert.equal(trailPower.left, 0);
   });
-  test('view kick: none below 0.85, at most 0.6 deg, gone within ~0.4 s', () => {
+  test('view kick: none below 0.85, at most KICK.maxDeg, gone within ~0.4 s', () => {
     assert.equal(kickDegOf(0.84), 0);
     assert.equal(kickDegOf(null), 0);
     assert.ok(Math.abs(kickDegOf(0.85) - KICK.maxDeg / 2) < 1e-9);
@@ -139,9 +139,10 @@ describe('swing power presentation', () => {
     assert.equal(k.add(0.5), 0);
     assert.equal(k.rad, 0);
     k.add(1);
-    assert.ok(Math.abs(k.deg - 0.6) < 1e-9);
+    assert.ok(Math.abs(k.deg - KICK.maxDeg) < 1e-9);
+    assert.ok(KICK.maxDeg <= 1.5, 'a nudge, never a lurch');
     for (let i = 0; i < 24; i++) k.step(1 / 60);
-    assert.ok(k.deg < 0.6 * 0.01, `${k.deg} deg after 0.4 s`);
+    assert.ok(k.deg < KICK.maxDeg * 0.01, `${k.deg} deg after 0.4 s`);
   });
   test('whoosh: voiced from the player\'s own effort (a slow webcam is not silent), raw speed without a profile', () => {
     const p = createTimingProfile();

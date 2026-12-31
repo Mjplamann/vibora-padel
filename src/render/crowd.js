@@ -135,6 +135,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uSky;
   uniform vec3 uGround;
   uniform vec4 uHaze;     // venue haze: linear colour, FogExp2 density (the stands' own fog)
+  uniform float uSat;     // shirt saturation: a night arena's stands sit in the dark, greyer than daylight
   varying float vDist;
   varying vec2 vP;
   varying vec4 vPose;
@@ -237,7 +238,7 @@ const FRAG = /* glsl */ `
     float occ = mix(0.55, 1.0, smoothstep(hipY - 0.35, hipY + 0.25, p.y)) * mix(0.8, 1.0, smoothstep(0.0, 0.35, N.z));
     // Crowds read less saturated than their shirts under arena light; a per-person exposure jitter.
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(vec3(lum), col, 0.82);
+    col = mix(vec3(lum), col, uSat);
     vec3 c = col * (uKey * ndl + hemi) * occ * uLight * vMisc.x * (0.88 + 0.24 * fract(vMisc.z * 13.7 + vPose.w * 9.1));
     float hz = 1.0 - exp(-uHaze.w * uHaze.w * vDist * vDist);
     c = mix(c, uHaze.rgb, hz);
@@ -252,7 +253,7 @@ const FRAG = /* glsl */ `
  */
 export function createCrowd({
   people, msaa = true, name = 'crowd', light = 0xffffff, lightK = 1, center = { x: 0, z: 0 },
-  keyDir = { x: 0.2, y: 0.9, z: 0.4 }, key = 0.78, sky = 0x9fb0c8, ground = 0x3a3530, hemiK = 0.42, haze = null,
+  keyDir = { x: 0.2, y: 0.9, z: 0.4 }, key = 0.78, sky = 0x9fb0c8, ground = 0x3a3530, hemiK = 0.42, haze = null, sat = 0.82,
 } = {}) {
   const n = people.length;
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -296,6 +297,7 @@ export function createCrowd({
     uCenter: { value: new THREE.Vector3(center.x, 0, center.z) },
     uLight: { value: new THREE.Color(light).multiplyScalar(lightK) },
     uA2C: { value: msaa ? 1 : 0 },
+    uSat: { value: sat },
     uKeyDir: { value: new THREE.Vector3(keyDir.x, keyDir.y, keyDir.z).normalize() },
     uKey: { value: new THREE.Color(1, 1, 1).multiplyScalar(key) },
     uSky: { value: new THREE.Color(sky).multiplyScalar(hemiK) },

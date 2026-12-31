@@ -3,7 +3,8 @@
 // KICK.maxDeg, decaying with time constant KICK.tau s. Pure (render/fpCamera.js applies it to the pitch;
 // app/wiring.js triggers it on 'player:hit'); no kick with head tracking (glasses).
 
-export const KICK = Object.freeze({ maxDeg: 0.6, tau: 0.08, minEffort: 0.85 });
+// Round 7: 0.6 -> 1.1 deg (the kick was below what the eye notices on a TV at 3 m).
+export const KICK = Object.freeze({ maxDeg: 1.1, tau: 0.08, minEffort: 0.85 });
 
 const DEG = Math.PI / 180;
 

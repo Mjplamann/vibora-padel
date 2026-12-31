@@ -98,6 +98,8 @@ export function bindWorld(world, ctx) {
     if (quiet || !p || p.confirms != null) return;
     setTrailPower(p.effort);
     if (stage && stage.fpCam && typeof stage.fpCam.kick === 'function' && stage.view === 'fp') stage.fpCam.kick(p.effort);
+    // Hit-stop (app/hitStop.js): a breath of frozen time on the strings, longer for hard strokes.
+    if (ctx.hitStop) ctx.hitStop.hit(ctx.nowMs ? ctx.nowMs() : Date.now(), Number.isFinite(p.effort) ? p.effort : 0.6, !!p.perfect);
   });
   on('ball:bounce', ({ evt }) => {
     stage.effects.bounce(evt.pos, evt.surface, evt.impactSpeed, evt.vel);

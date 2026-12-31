@@ -17,6 +17,7 @@ import { loadFonts } from './render/textures.js';
 import { parseParams } from './app/params.js';
 import { createSettingsStore, safeStorage } from './app/settings.js';
 import { createSimClock } from './app/clock.js';
+import { createHitStop } from './app/hitStop.js';
 import { createStage } from './app/stage.js';
 import { createGame, STEP, timingKey } from './app/game.js';
 import { sharedTimingProfile, resetTimingProfile } from './game/timingProfile.js';
@@ -67,6 +68,12 @@ if (P.eyeBack !== null || P.eyeDown !== null) {
 }
 
 const clock = createSimClock({ speed: P.speed });
+// Hit-stop on the player's strokes (app/hitStop.js). Off in accelerated autopilot runs (tests and
+// screenshots keep their timing; ?hitstop=1 turns it on there) and with reduced motion.
+const hitStop = createHitStop({
+  enabled: (!P.autopilot || new URLSearchParams(location.search).get('hitstop') === '1')
+    && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches),
+});
 const errors = [];
 window.addEventListener('error', (e) => errors.push(String(e.message || e)));
 window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason && e.reason.message ? e.reason.message : e.reason)));
@@ -312,6 +319,8 @@ function startGame(spec, { attract = false } = {}) {
     director,
     glassTargets,
     arcade: spec.kind === 'challenge',
+    hitStop: attract ? null : hitStop,
+    nowMs: () => performance.now(),
   };
   // Swipe mode: wiring sees the behind (chase) view as a play view (approach circle, ghost, timing tick).
   if (input === 'touch') wctx.stage = mobile.playStage(stage);
@@ -1082,7 +1091,7 @@ function stepGame(nowMs, dtReal) {
   }
   if (!paused && !g.done) {
     // Learning slow motion off the glass (game/swingAssist.js): the clock runs at speed × rate.
-    clock.setRate(g.attract ? 1 : g.timeScale());
+    clock.setRate(g.attract ? 1 : g.timeScale() * hitStop.rate(nowMs));
     let target = clock.simTimeOf(nowMs);
     // Catch-up cap per display frame. Accelerated test runs (?speed > 1, often on software GL)
     // may catch up 0.5 s × speed so the sim keeps lockstep with the clock.
@@ -1556,6 +1565,8 @@ const vibora = {
     };
   },
   /** Glasses mode diagnostics (src/xr) or null. */
+  /** Hit-stop state (app/hitStop.js): { enabled, count }. */
+  get hitStop() { return hitStop; },
   get glasses() { return xrBoot ? xrBoot.diagnostics() : null; },
   /** The glasses integration (src/xr/boot.js installGlasses) or null. */
   get xr() { return xrBoot; },
