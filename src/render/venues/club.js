@@ -9,6 +9,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { boxAt, wallPlane, merge, tint, disposeTree, seeded, keepSet, floorAround, courtFootprints } from './common.js';
 import { detailNormal, addTriplanarDetail } from '../detailMaps.js';
 import { createCrowd, randomLook } from '../crowd.js';
+import { createBystanders } from '../bystanders.js';
 
 const HW = COURT.halfWidth;
 const HL = COURT.halfLength;
@@ -492,16 +493,25 @@ function buildLights(group, mats, q, courtXs) {
 }
 
 /** A few club members watching: on the benches between the courts and at the lounge bar. */
+const CLUB_NEAR = [
+  { x: -6.6, z: -1.9, seated: true, seed: 'club-ines' }, { x: -6.6, z: -1.2, seated: true, seed: 'club-pablo' },
+  { x: -6.6, z: 1.0, seated: true, seed: 'club-marta' }, { x: 6.6, z: 1.7, seated: true, seed: 'club-diego' },
+  { x: 6.6, z: -1.6, seated: true, seed: 'club-lucia' },
+  { x: -7.4, z: 12.6, seated: false, seed: 'club-javier', face: { x: -2, z: 6 } }, { x: -6.9, z: 12.9, seated: false, seed: 'club-carmen', face: { x: -2, z: 6 } },
+];
+
 function buildSpectators(q, haze) {
   const rng = seeded(303);
   const people = [];
   const add = (x, y, z, seated, extra = {}) => people.push({ x, y, z, seated, ...randomLook(rng), lit: 0.9, ...extra });
-  add(-6.6, 0, -1.9, true); add(-6.6, 0, -1.2, true); add(-6.6, 0, 1.0, true);
-  add(6.6, 0, 1.7, true); add(6.6, 0, -1.6, true);
+  // The people on the benches beside the main court and behind the player's end are real
+  // (render/bystanders.js) on the tiers that can afford them; impostors otherwise.
+  if (!q.fillLights) {
+    for (const p of CLUB_NEAR) add(p.x, 0, p.z, p.seated);
+  }
   add(-19.4, 0, 1.2, true);
   add(-2.6, 0, HALL.zMin + 3.0, false, { lit: 0.75 }); add(-1.9, 0, HALL.zMin + 3.15, false, { lit: 0.75 });
   add(1.4, 0, HALL.zMin + 3.05, false, { lit: 0.75 }); add(3.3, 0, HALL.zMin + 2.95, false, { lit: 0.75 });
-  add(-7.4, 0, 12.6, false); add(-6.9, 0, 12.9, false);
   return createCrowd({
     people, msaa: q.msaa > 0, name: 'club-spectators', light: 0xfff2e6, lightK: 1.25,
     keyDir: { x: 0.1, y: 1, z: 0.35 }, key: 0.75, sky: 0xc9ccd2, ground: 0x46556e, hemiK: 0.45, haze,
@@ -525,6 +535,8 @@ export function buildClub(ctx) {
   if (ctx.scene) ctx.scene.fog = new THREE.FogExp2(haze.color, haze.density);
   const crowd = buildSpectators(q, haze);
   group.add(crowd.mesh);
+  const bystanders = q.fillLights ? createBystanders(CLUB_NEAR.map((p) => ({ ...p, y: 0 })), { name: 'club-bystanders', shadows: false }) : null;
+  if (bystanders) group.add(bystanders.group);
   return {
     group,
     lights,
@@ -546,12 +558,15 @@ export function buildClub(ctx) {
     },
     react(kind, level) {
       crowd.react(kind, level * 0.8);
+      bystanders?.react(kind, level * 0.8);
     },
-    update(dt, time) {
+    update(dt, time, camera, ball) {
       crowd.update(dt, time);
+      bystanders?.update(dt, time, ball);
     },
     dispose() {
       crowd.dispose();
+      bystanders?.dispose();
       if (ctx.scene && ctx.scene.fog) ctx.scene.fog = null;
       disposeTree(group, { keep: keepSet(courtMats) });
     },

@@ -147,10 +147,15 @@ export const ASSIST = {
   },
   club: {
     label: 'Club', mode: 'timing', contactMargin: 0.1, shotBlend: 0.35, magnet: 0.35, netSafety: 0.5,
+    // Round 7 ("the physics feel weak"): on Club the swing's own direction steers the ball more
+    // than the timing error does (0.2 -> 0.5: a full deviation moves a deep ball ~3.5 m instead
+    // of ~1.4 m). The aim is still clamped inside the court, so this places the ball, never loses it.
+    swingDirWeight: 0.5,
     timing: { early: 0.2, late: 0.22, bufferEarly: 0.4, bufferLate: 0.3, reach: 0.75, minSpeed: 4.0, minSpeedFloor: 1.7, position: 0.75 },
   },
   rookie: {
     label: 'Rookie', mode: 'timing', contactMargin: 0.2, shotBlend: 0.65, magnet: 0.7, netSafety: 0.9,
+    swingDirWeight: 0.3,
     timing: { early: 0.32, late: 0.35, bufferEarly: 0.6, bufferLate: 0.45, reach: Infinity, minSpeed: 3.0, minSpeedFloor: 1.6, position: 1.0 },
   },
 };

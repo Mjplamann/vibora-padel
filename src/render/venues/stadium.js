@@ -9,6 +9,7 @@ import { COURT } from '../../config.js';
 import { ledBannerTexture, softSpriteTexture } from '../textures.js';
 import { boxAt, merge, tint, disposeTree, seeded, keepSet, floorPlane, floorAround, courtFootprints } from './common.js';
 import { createCrowd, randomLook } from '../crowd.js';
+import { createBystanders } from '../bystanders.js';
 
 const HW = COURT.halfWidth;
 const HL = COURT.halfLength;
@@ -510,10 +511,24 @@ export function buildStadium(ctx) {
   };
   for (const s of stands.seats) place(s, 1.05 - s.row * 0.03);
   for (const s of stands.upperSeats) place(s, 0.5 - s.row * 0.02);
-  people.push({ x: -(HW + 1.35), y: 1.48, z: 0, seated: true, shirt: '#16223f', skin: '#c58c6a', hair: '#2e1f16', trousers: '#16181d', scale: 1, cap: 0, lit: 1.1, threshold: 2 });
-  for (const [x, z] of [[-(HW + 0.85), -(HL + 0.75)], [HW + 0.85, -(HL + 0.75)], [-(HW + 0.85), HL + 0.75], [HW + 0.85, HL + 0.75], [-(HW + 0.9), -1.4], [HW + 0.9, 1.4]]) {
-    people.push({ x, y: -0.26, z, seated: true, shirt: '#d9f03a', skin: '#c58c6a', hair: '#1a1310', trousers: '#16203a', scale: 0.82, cap: 1, lit: 1.1, threshold: 2 });
+  // The umpire and the ball kids are real people (render/bystanders.js) on the tiers that can
+  // afford them: they stand a few metres from the player. Impostors otherwise.
+  const KIDS = [[-(HW + 0.85), -(HL + 0.75)], [HW + 0.85, -(HL + 0.75)], [-(HW + 0.85), HL + 0.75], [HW + 0.85, HL + 0.75], [-(HW + 0.9), -1.4], [HW + 0.9, 1.4]];
+  const near = [];
+  if (q.fillLights) {
+    near.push({ x: -(HW + 1.35), y: 1.48, z: 0, seated: true, seed: 'stadium-umpire', face: { x: 0, z: 0 }, kit: { shirt: '#16223f', trim: '#eef1f4', shorts: '#16181d', headwearKind: 'none' } });
+    KIDS.forEach(([x, z], i) => near.push({
+      x, y: 0, z, seated: false, seed: `stadium-kid-${i}`, height: 1.5 + (i % 3) * 0.04,
+      kit: { shirt: '#d9f03a', trim: '#16203a', shorts: '#16203a', headwearKind: 'cap', headwear: '#16203a', stubble: 0 },
+    }));
+  } else {
+    people.push({ x: -(HW + 1.35), y: 1.48, z: 0, seated: true, shirt: '#16223f', skin: '#c58c6a', hair: '#2e1f16', trousers: '#16181d', scale: 1, cap: 0, lit: 1.1, threshold: 2 });
+    for (const [x, z] of KIDS) {
+      people.push({ x, y: -0.26, z, seated: true, shirt: '#d9f03a', skin: '#c58c6a', hair: '#1a1310', trousers: '#16203a', scale: 0.82, cap: 1, lit: 1.1, threshold: 2 });
+    }
   }
+  const bystanders = near.length ? createBystanders(near, { name: 'stadium-bystanders', shadows: false }) : null;
+  if (bystanders) group.add(bystanders.group);
   for (const [x, z, h] of [[-10.6, -15.6, 4.2], [10.6, -15.6, 4.2], [-10.6, 15.6, 3.0]]) {
     people.push({ x: x + 0.3 * Math.sign(-x), y: h + 0.05, z: z + 0.35, seated: false, shirt: '#111316', skin: '#a46b4b', hair: '#1a1310', trousers: '#111316', cap: 1, lit: 0.9, threshold: 2 });
   }
@@ -552,13 +567,15 @@ export function buildStadium(ctx) {
     },
     react(kind, level, info) {
       crowd.react(kind, level);
+      bystanders?.react(kind, level);
       const row = info && info.board != null ? info.board : FLASH_ROW[kind];
       if (row != null && level >= 0.3) for (const m of ledMats) m.uniforms.uFlash.value.set(0, row, Math.min(1, level), 0);
       // After a big roar the crowd sometimes starts a Mexican wave.
       if (kind === 'roar' && level >= 0.9 && rng() < 0.5) waveAt = now + 2.6;
     },
-    update(dt, time) {
+    update(dt, time, camera, ball) {
       now = time;
+      bystanders?.update(dt, time, ball);
       if (time >= waveAt) {
         waveAt = Infinity;
         crowd.react('wave', 1);
@@ -571,6 +588,7 @@ export function buildStadium(ctx) {
     },
     dispose() {
       crowd.dispose();
+      bystanders?.dispose();
       if (scene && scene.fog) scene.fog = null;
       disposeTree(group, { keep: keepSet(courtMats) });
     },

@@ -66,6 +66,14 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Real people at the court.** The people on the club's benches, the stadium's umpire and ball
+  kids and the terrace at the beach are the same realistic athletes as the players (seated or
+  standing, breathing, clapping), and their heads follow the ball. High and Ultra quality; the
+  far stands stay an impostor crowd.
+- **Your swing steers the ball.** On Club the direction of your swing now places the ball more
+  than your timing does (about 3.5 m of a deep ball instead of 1.4 m); Rookie a little more than before.
+- **Streaks.** Every stroke after the first rings a note higher up a scale; every fifth is a
+  milestone and your best ever streak is kept to beat. A miss or a lost rally breaks the line.
 - **The carpet looks like a padel court.** The turf's tufts no longer line up in rows, so the light
   streaks that ran down the court are gone: from standing height it is a fine, even grain.
 - **The arena at night.** Broadcast floods flank the big screen at both ends, with halos in the haze

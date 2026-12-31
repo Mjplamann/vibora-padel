@@ -970,7 +970,9 @@ export function timingAnalysis(world, ball, contact, t, extra, ctx, isServe) {
     const typ = typeOfFamily(fam) === 'overhead' ? 0 : (back ? dom : -dom) * TIMING.typicalSwingAz;
     const dev = clamp(angleDiff(typ, tm.az), -0.45, 0.45);
     // Swipe mode aims harder with the swipe's direction (input/touch.js TOUCH_OVERRIDES.swingDirWeight).
-    tx += (world.settings.swingDirWeight ?? TIMING.swingDirWeight) * Math.tan(dev) * dist;
+    // Per assist level (config ASSIST[*].swingDirWeight): Club lets the swing steer the most.
+    const levelWeight = (ASSIST[world.settings.assist] || ASSIST[DEFAULT_ASSIST]).swingDirWeight;
+    tx += (world.settings.swingDirWeight ?? levelWeight ?? TIMING.swingDirWeight) * Math.tan(dev) * dist;
     side += clamp(-dev * 700, -400, 400);
   }
   // The timing / swing aim stays inside the court; only a poor contact (scatter) can miss it.

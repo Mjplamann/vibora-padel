@@ -22,6 +22,7 @@
 // 'player:swing'; duck(amount) lowers the crowd and ambience under speech. The racket pock is the
 // padel EVA-core model (venueSynth.genPock) and every glass pane rings with its own modes.
 
+import { genStreakTone } from './streakTone.js';
 import { createRng, clamp } from '../util/math.js';
 import {
   TAU, SPEED_OF_SOUND, Biquad, mode, noise, grains, lowpass1, normalize, fadeTail, impactWeight, jitter,
@@ -533,6 +534,7 @@ const NOOP_AUDIO = Object.freeze({
   footstep() {},
   cheer() {},
   ui() {},
+  streak() {},
   ambience() {},
   setVolume() {},
   setVenue() {},
@@ -1110,6 +1112,12 @@ export function createAudio(opts = {}) {
     ui(kind = 'click') {
       if (!running()) return;
       play(genUi(ctx.sampleRate, rng, { kind }), null, { bus: 'ui', reverb: 0.05, gain: 0.55 });
+    },
+
+    /** The hit-streak chime (audio/streakTone.js): step 0.. climbs the scale, milestone adds a fifth. */
+    streak(step = 0, milestone = false) {
+      if (!running()) return;
+      play(genStreakTone(ctx.sampleRate, step, { milestone }), null, { bus: 'ui', reverb: 0.08, gain: milestone ? 0.42 : 0.3 });
     },
 
     /**

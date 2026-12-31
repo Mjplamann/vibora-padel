@@ -471,7 +471,7 @@ export async function createStage({ canvas, settings, quality, progress = () => 
     if (view !== 'fp' || fpCam.headTracking || stereoOn()) rearView.update(10, { want: false });
     setCutaway(view === 'replay' ? fpCam.replayView : null);
     effects.update(dt);
-    env.update(dt);
+    env.update(dt, null, rb || null); // the courtside people (render/bystanders.js) watch the ball
   }
 
   /**

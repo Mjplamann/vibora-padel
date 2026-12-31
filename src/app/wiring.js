@@ -1,4 +1,5 @@
 // World bus -> audio, visual effects, UI and the voice coach (SPEC §5.1 event contract).
+import { STREAK, createHitStreak } from '../game/hitStreak.js';
 import { strokeName } from '../ui/charts.js';
 import { contactGhostPose, createGhostPose, incomingToPlayer, flightKeyOf, profileOf } from '../game/swingAssist.js';
 import { setTrailPower } from '../render/racketTrailMath.js';
@@ -28,6 +29,14 @@ export const MISS_VOICE_GAP = 2.5;
 export const MISS_REPEAT_S = 8;
 
 const EN_NUM = (n) => String(Math.round(n));
+
+const BEST_STREAK_KEY = 'vibora:bestStreak';
+function readBestStreak() {
+  try { return Number(globalThis.localStorage?.getItem(BEST_STREAK_KEY)) || 0; } catch { return 0; }
+}
+function writeBestStreak(n) {
+  try { globalThis.localStorage?.setItem(BEST_STREAK_KEY, String(n)); } catch { /* private mode: the run still counts this session */ }
+}
 
 /**
  * Subscribes everything that reacts to a world's events. Returns an unsubscribe function.
@@ -221,6 +230,18 @@ export function bindWorld(world, ctx) {
     on('match:point', (p) => ctx.onMatchPoint && ctx.onMatchPoint(p));
     // The partner's calls: a HUD chip (audio/umpire.js, bound by bindVenue above, voices them).
     on('partner:call', (c) => { if (ui && ui.partnerCall) ui.partnerCall(c); });
+    // Hit streak (game/hitStreak.js): every stroke after the first rings a note higher, every
+    // fifth is a milestone, the best ever is kept. A miss or a lost rally breaks the line.
+    const streak = createHitStreak({ best: readBestStreak() });
+    on('player:hit', () => {
+      const r = streak.hit();
+      if (r.step >= 0 && audio && audio.streak) audio.streak(r.step, r.milestone);
+      if (r.newBest || (r.milestone && !r.newBest)) { if (ui && ui.streak) ui.streak(r.n, { best: r.newBest }); }
+      if (r.n >= STREAK.bestFrom && r.n >= streak.best) writeBestStreak(streak.best);
+    });
+    on('player:miss', () => streak.reset());
+    on('rally:outcome', (o) => { if (o && o.winner === 1) streak.reset(); });
+
     // "Perfect timing!": every perfect hit in the arcade, streaks of 3, 5, 10... elsewhere.
     let perfectRun = 0;
     on('challenge:perfect', (p) => { if (ui && ui.perfect) ui.perfect(p.streak); });

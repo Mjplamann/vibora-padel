@@ -10,6 +10,7 @@ import { pavingTexture, PAVING_TILE_M } from '../textures.js';
 import { boxAt, merge, tint, instancedFrom, disposeTree, seeded, keepSet, NEIGHBOR_OFFSET, floorAround, courtFootprints } from './common.js';
 import { createSky, skyRadiance } from './sky.js';
 import { createCrowd, randomLook } from '../crowd.js';
+import { createBystanders } from '../bystanders.js';
 import { detailNormal, addTriplanarDetail } from '../detailMaps.js';
 import { VEIL_GLSL, veilLightsChunk } from './veil.js';
 
@@ -545,16 +546,25 @@ export function buildSunset(ctx) {
 
   // ---- spectators -----------------------------------------------------------------------------
   const people = [];
+  const near = [];
   {
     const rl = seeded(909);
+    // The terrace beside the court and the people at its corners are real people
+    // (render/bystanders.js) on the tiers that can afford them; the promenade stays impostors.
     for (let z = -6; z <= 6; z += 1.1) {
       if (rl() < 0.3) continue;
-      people.push({ x: -7.25, y: 0, z, seated: true, ...randomLook(rl), lit: 1 });
+      const look = randomLook(rl);
+      if (q.fillLights) near.push({ x: -7.25, y: 0, z, seated: true, seed: `sunset-terrace-${near.length}` });
+      else people.push({ x: -7.25, y: 0, z, seated: true, ...look, lit: 1 });
     }
     for (const [x, z] of [[-6.4, -9.4], [-6.0, -8.7], [6.3, 9.6], [-3, 19.4], [-2.4, 19.7], [3.2, 19.2], [5.6, 19.5], [-6.2, 19.6]]) {
-      people.push({ x, y: 0, z, seated: false, ...randomLook(rl), lit: 1 });
+      const look = randomLook(rl);
+      if (q.fillLights && Math.abs(z) < 12) near.push({ x, y: 0, z, seated: false, seed: `sunset-walk-${near.length}` });
+      else people.push({ x, y: 0, z, seated: false, ...look, lit: 1 });
     }
   }
+  const bystanders = near.length ? createBystanders(near, { name: 'sunset-bystanders', shadows: true }) : null;
+  if (bystanders) group.add(bystanders.group);
   const crowd = createCrowd({
     people, msaa: q.msaa > 0, name: 'sunset-spectators', light: new THREE.Color(1, 1, 1), lightK: 1.5,
     keyDir: sunDir, key: 0.95, sky: new THREE.Color(zen[0], zen[1], zen[2]).multiplyScalar(1.6).getHex(), ground: 0x9a7356, hemiK: 0.4,
@@ -590,13 +600,16 @@ export function buildSunset(ctx) {
     },
     react(kind, level) {
       crowd.react(kind, level);
+      bystanders?.react(kind, level);
     },
-    update(dt, time) {
+    update(dt, time, camera, ball) {
       sky.update(time);
       crowd.update(dt, time);
+      bystanders?.update(dt, time, ball);
     },
     dispose() {
       crowd.dispose();
+      bystanders?.dispose();
       if (scene.fog) scene.fog = null;
       disposeTree(group, { keep: keepSet(courtMats) });
     },

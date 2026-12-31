@@ -2280,6 +2280,15 @@ export function createUI(root, handlers = {}) {
     callout(streak > 1 ? `Perfect ×${streak}` : 'Perfect timing!', streak > 1 ? 'golpes perfectos seguidos' : '¡Golpe perfecto!', 'perfect');
   }
 
+  /** Hit streak milestone (game/hitStreak.js): a chip in the clean HUDs, a callout otherwise. */
+  function streak(n, { best = false } = {}) {
+    if (feedMode() && state.screen === 'play') {
+      pushFeed({ kind: 'combo', tag: true, text: best ? `Best streak ×${n}` : `Streak ×${n}`, tone: 'gold' });
+      return;
+    }
+    callout(best ? `Best streak ×${n}` : `Streak ×${n}`, best ? '¡Nueva mejor racha!' : 'golpes seguidos', 'combo');
+  }
+
   /** The partner's call ("¡Mía!") as a chip at the left, under the score blocks. */
   function partnerCall(c) {
     if (!c || (state.settings && state.settings.callouts === false)) return;
@@ -2797,6 +2806,7 @@ export function createUI(root, handlers = {}) {
     },
     achievement,
     perfect,
+    streak,
     callout,
     /**
      * Calibration hook: an external calibration screen (e.g. src/ui/calibrate.js) replaces the

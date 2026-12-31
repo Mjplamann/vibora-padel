@@ -1002,11 +1002,11 @@ export function buildEnvironment(scene, renderer, { quality = 'high', venue = 'c
     react(kind, level = 1, info = null) {
       layer.react?.(kind, level, info);
     },
-    update(dt, camera = null) {
+    update(dt, camera = null, ball = null) {
       time += dt;
       net.update(dt);
       marks.update(dt);
-      layer.update?.(dt, time, camera);
+      layer.update?.(dt, time, camera, ball);
     },
     setOpponentsVisible(v) {
       opponents.visible = !!v;
