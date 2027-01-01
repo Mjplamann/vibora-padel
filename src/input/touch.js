@@ -87,6 +87,17 @@ export const TOUCH = Object.freeze({
   liveStale: 350,
   liveEase: 0.18,
   /**
+   * A tracked racket meets the ball: from the swing, the strings are drawn onto the contact in
+   * meetIn (s, a frame: a swung racket head covers that much), stay through it for meetHold and let go over meetOut; a swing earlier than
+   * meetEarly before its ball is not held for it.
+   */
+  meetIn: 0.012,
+  meetHold: 0.06,
+  meetOut: 0.24,
+  meetEarly: 0.3,
+  /** Shoulder to grip at full stretch (m at reference height): a ball further out is met with the arm and the racket in one line. */
+  meetArm: 0.58,
+  /**
    * Real swing physics (game/realSwing.js): a swing is read against the player's usual one on
    * that side, which moves this share of the way to each new swing (a one-off change plays in
    * full; a new habit is the usual swing after about ten).
@@ -438,6 +449,10 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   let anchor = 0;
   const idle = { p: new Vec3(), v: new Vec3(), init: false };
   const shown = { p: new Vec3(), v: new Vec3(), init: false };
+  /** Offset that draws a tracked racket's strings onto the ball at contact (meetWeight). */
+  const meet = new Vec3();
+  const meetAxis = new Vec3(), meetGrip = new Vec3(), meetOff = new Vec3();
+  let meetTurn = 0;
   let swing = null; // the capture-time swing being streamed
   let lastPeak = -Infinity;
   const queue = []; // swipes / taps not yet processed (tick has the world)
@@ -729,6 +744,10 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     });
     sw.fam = fam;
     sw.intent = intent;
+    // A tracked racket is drawn onto this contact (updateShown) when the swing is one the judge can play.
+    sw.contact = contact.clone();
+    const e0 = P ? cPeak - P.tStar : 0;
+    sw.meets = !shadow && !!P && (!cfg || (e0 > -((cfg.early ?? 0.3) + 0.03) && e0 < (cfg.late ?? 0.3) + 0.03));
     sw.shoulder = shoulder.clone();
     // The judge can only play a contact that is in the past (ball history, rewind): an early swipe's
     // peak is streamed once the ball has reached the contact it will be played at.
@@ -885,6 +904,17 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
 
   // ---- display -----------------------------------------------------------------------
 
+  /** 0..1: how far a tracked racket is drawn onto its swing's contact right now (TOUCH.meet*). */
+  function meetWeight(world) {
+    if (!disp || disp.done || !disp.sw || !disp.sw.meets || !disp.sw.contact) return 0;
+    const t = world.time, t0 = disp.s0;
+    if (t < t0) return 0;
+    const at = clamp(disp.sw.releaseAt, t0, t0 + TOUCH.meetEarly);
+    const hold = Math.max(t0 + TOUCH.meetIn, at) + TOUCH.meetHold;
+    if (t <= hold) return smoothstep(0, 1, (t - t0) / TOUCH.meetIn);
+    return 1 - smoothstep(0, 1, (t - hold) / TOUCH.meetOut);
+  }
+
   function updateShown(world, dt) {
     const pl = world.player;
     // A tracked racket is shown as it is held, swings included: the player's own arm is the picture.
@@ -893,6 +923,24 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     if (tracked) {
       shoulderRel(world, 'fh', shoulder);
       follow(shown, liveReach(live.axis, shoulder, kOf(world), dom(), tmpC, liveArm), dt);
+      // The swing meets its ball: the hand is the player's own, the strings find the contact.
+      const mw = meetWeight(world);
+      meetTurn = 0;
+      if (mw > 0) {
+        const c = disp.sw.contact, R = TOUCH.meetArm * kOf(world);
+        // The hand for the racket as it is held; past the arm's stretch the arm and the racket
+        // line up on the ball instead (that is how a wide ball is reached).
+        meetGrip.copy(c).addScaled(live.axis, -RACKET.sweetSpotY);
+        const L = meetOff.subVectors(meetGrip, shoulder).length();
+        if (L > R) {
+          meetGrip.copy(shoulder).addScaled(meetOff, R / L);
+          const d = meetAxis.subVectors(c, meetGrip).length() || 1;
+          meetAxis.scale(1 / d);
+          meetTurn = mw;
+          meet.copy(meetGrip).addScaled(meetAxis, RACKET.sweetSpotY).sub(shown.p).scale(mw);
+        } else meet.subVectors(c, shown.p).scale(mw);
+      } else meet.set(0, 0, 0);
+      stats.meet = mw;
       if (disp && !disp.done && world.time - disp.s0 > 0.6) disp.done = true;
       // The arm's directions are eased: a racket swung through "straight in line with the forearm"
       // must not flip the elbow or the face in one frame.
@@ -901,8 +949,9 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       liveElbow.addScaled(tmpD.copy(liveArm.elbow).sub(liveElbow), ka).normalize();
       liveFace.addScaled(tmpD.copy(liveArm.normal).sub(liveFace), ka);
       shownPose.axis.copy(live.axis);
+      if (meetTurn > 0) shownPose.axis.addScaled(tmpD.copy(meetAxis).sub(live.axis), meetTurn).normalize();
       // The face: square to the arm (a straight wrist), turned by the stick's own twist.
-      shownPose.normal.copy(liveFace).addScaled(shownPose.axis, -liveFace.dot(live.axis));
+      shownPose.normal.copy(liveFace).addScaled(shownPose.axis, -liveFace.dot(shownPose.axis));
       if (shownPose.normal.lengthSq() < 1e-6) shownPose.normal.copy(liveArm.normal);
       shownPose.normal.normalize();
       const roll = clamp(live.roll * TOUCH.liveRollGain, -TOUCH.liveRoll, TOUCH.liveRoll);
@@ -916,6 +965,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     }
     shownPose.elbow = null;
     liveArmInit = false;
+    meet.set(0, 0, 0);
     if (disp && world.time >= disp.s0) {
       const sw = disp.sw;
       const tau = world.time - disp.s0;
@@ -954,8 +1004,9 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   /** shown.p and shownPose's axis / normal -> the drawn racket (world.player.racket / renderRacket). */
   function publishShown(world) {
     const pl = world.player;
-    shownPose.grip.set(pl.pos.x + shown.p.x, shown.p.y, pl.pos.z + shown.p.z).addScaled(shownPose.axis, -RACKET.sweetSpotY);
-    shownPose.sweet.set(pl.pos.x + shown.p.x, shown.p.y, pl.pos.z + shown.p.z);
+    const sx = shown.p.x + meet.x, sy = shown.p.y + meet.y, sz = shown.p.z + meet.z;
+    shownPose.grip.set(pl.pos.x + sx, sy, pl.pos.z + sz).addScaled(shownPose.axis, -RACKET.sweetSpotY);
+    shownPose.sweet.set(pl.pos.x + sx, sy, pl.pos.z + sz);
     shownPose.vel.copy(shown.v).add(pl.vel);
     shownPose.angVel.set(0, 0, 0);
     shownPose.t = world.time;

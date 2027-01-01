@@ -120,6 +120,63 @@ let bodyMove = null;
 let bodyCam = null;
 let bodyBusy = false;
 let bodyBtn = null;
+let glassesBtn = null;
+let stereoBtn = null;
+/** What the racket page was last set up with (camera for moving), so one link brings it all back. */
+const RACKET_SETUP_KEY = 'vibora.racket.v1';
+function racketSetup() {
+  try { return JSON.parse((storage && storage.getItem(RACKET_SETUP_KEY)) || '{}') || {}; } catch { return {}; }
+}
+function saveRacketSetup(patch) {
+  try { if (storage) storage.setItem(RACKET_SETUP_KEY, JSON.stringify({ ...racketSetup(), ...patch })); } catch { /* private mode */ }
+}
+/** The racket card's glasses buttons follow the glasses (on, head tracking, 3D). */
+function syncGlassesButtons() {
+  if (!glassesBtn) return;
+  const g = xrBoot && xrBoot.glasses;
+  const on = !!(g && g.enabled);
+  const live = !!(g && g.driver && g.driver.status === 'streaming');
+  glassesBtn.textContent = !on ? 'PLAY IN VITURE GLASSES' : live ? 'GLASSES: HEAD TRACKING ON (PRESS TO TURN OFF)' : 'GLASSES VIEW ON: CONNECT HEAD TRACKING';
+  if (stereoBtn) {
+    stereoBtn.hidden = !on;
+    if (stereoBtn.nextElementSibling) stereoBtn.nextElementSibling.hidden = !on;
+    stereoBtn.textContent = g && g.settings && g.settings.stereo === 'on' ? '3D: ON' : g && g.settings && g.settings.stereo === 'auto' ? '3D: AUTO' : '3D: OFF';
+  }
+}
+/**
+ * Glasses with a Joy-Con racket: glasses mode on, first person (the court through your own eyes),
+ * and the glasses' head tracking asked for (a device prompt the first time). Pressed again while
+ * the head is tracked: glasses mode off, the view behind the player back.
+ */
+async function startGlasses() {
+  if (!xrBoot) { if (pad) pad.status('The game is still loading. Try again in a moment.'); return; }
+  const g = xrBoot.glasses;
+  if (g.enabled && g.driver.status === 'streaming') {
+    g.enable(false);
+    mobile.setView('behind');
+    syncGlassesButtons();
+    pad.status('Glasses view off.');
+    return;
+  }
+  g.enable(true);
+  mobile.setView('first');
+  syncGlassesButtons();
+  pad.status('Glasses view on. Choose the VITURE glasses in the browser\'s box to turn the view with your head.');
+  let ok = false;
+  try { ok = await g.connect(); } catch { ok = false; }
+  syncGlassesButtons();
+  const msg = g.driver.message || '';
+  pad.status(ok
+    ? `Glasses connected. ${msg} Look straight ahead and press the Joy-Con's thumb stick in to centre the view.`
+    : `Glasses view is on without head tracking${msg ? ` (${msg})` : ''}. The picture still fills the glasses; the view stays level with your body.`);
+}
+function toggleStereo() {
+  if (!xrBoot) return;
+  const g = xrBoot.glasses;
+  const cur = g.settings ? g.settings.stereo : 'off';
+  g.set({ stereo: cur === 'on' ? 'off' : 'on' });
+  syncGlassesButtons();
+}
 async function startBodyTracking() {
   if (bodyBusy || !pad) return;
   bodyBusy = true;
@@ -143,6 +200,7 @@ async function startBodyTracking() {
     bodyCam.show(cam.stream);
     bodyCam.state('settle', 'Looking for you…');
     if (bodyBtn) bodyBtn.textContent = cams.length > 1 ? 'USE THE NEXT CAMERA' : 'CAMERA ON';
+    saveRacketSetup({ body: true });
     pad.status(`Camera on: ${cam.label || 'camera'}. Stand where you will play with your head and shoulders in the little picture. A step moves you; press the Joy-Con\'s thumb stick in to make where you stand the centre.`);
   } catch (err) {
     const e = describeCameraError(err);
@@ -156,6 +214,7 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
     // The thumb stick pressed in: where the racket points and where the player stands are the centre.
     if (e.type === 'recenter') {
       if (bodyMove) bodyMove.recenter();
+      if (xrBoot && xrBoot.glasses.enabled) xrBoot.glasses.recenter();
       return;
     }
     mobile.inject(e);
@@ -183,6 +242,11 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
       joycon.reconnect();
     } else pad.addButton('JOY-CON NEEDS CHROME', 'Open this page in Chrome or Edge to use a Joy-Con.', () => {}).disabled = true;
     bodyBtn = pad.addButton('MOVE BY WHERE I STAND (CAMERA)', 'The camera follows your head and shoulders, so it works right next to the Mac. Step left, right, forward or back to move.', () => startBodyTracking());
+    glassesBtn = pad.addButton('PLAY IN VITURE GLASSES', 'Plug the glasses into the Mac and drag this window onto them. You see the court through your own eyes and the view turns with your head (Chrome or Edge). The Joy-Con\'s thumb stick pressed in re-centres the view, the racket and where you stand.', () => startGlasses());
+    stereoBtn = pad.addButton('3D: OFF', 'Side-by-side 3D: switch the glasses to 3D first (hold their mode button until the picture doubles), then turn this on.', () => toggleStereo());
+    stereoBtn.hidden = true;
+    if (stereoBtn.nextElementSibling) stereoBtn.nextElementSibling.hidden = true;
+    syncGlassesButtons();
   }).catch((err) => console.warn('[vibora] racket unavailable', err));
 }
 let game = null;
@@ -1427,10 +1491,29 @@ async function boot() {
   // Glasses mode (VITURE, experimental): settings under 'vibora.xr.v1', ?glasses=1 / ?stereo=1 / ?xrsim=1.
   try {
     xrBoot = installGlasses({ stage, settings: S, storage, uiRoot, toast: (t) => ui.toast(t) });
+    // Racket page: glasses mode means the court through your own eyes; the buttons follow the glasses.
+    if (isRacketSearch(new URLSearchParams(location.search))) {
+      if (xrBoot.glasses.enabled) mobile.setView('first');
+      xrBoot.glasses.onChange(() => syncGlassesButtons());
+      syncGlassesButtons();
+    }
   } catch (err) {
     xrBoot = null;
     errors.push(`glasses: ${String(err && err.message ? err.message : err)}`);
   }
+  // Racket page: the camera that moves you comes back by itself once it was turned on (and allowed).
+  try {
+    const rq = new URLSearchParams(location.search);
+    if (isRacketSearch(rq)) {
+      if (rq.get('body') === '0') saveRacketSetup({ body: false });
+      const want = rq.get('body') === '1' || (rq.get('body') !== '0' && racketSetup().body === true);
+      if (want) {
+        const go = (n = 0) => { if (pad) startBodyTracking(); else if (n < 20) setTimeout(() => go(n + 1), 300); };
+        const perm = navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'camera' }).then((r) => r.state === 'granted', () => false) : Promise.resolve(false);
+        perm.then((granted) => { if (granted || rq.get('body') === '1') setTimeout(() => go(), 1200); });
+      }
+    }
+  } catch { /* the button on the racket card still turns it on */ }
 
   audio = P.noAudio ? null : createAudio();
   if (audio) {

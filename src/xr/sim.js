@@ -28,7 +28,7 @@ export function yawSweep({ amplitudeDeg = 60, periodMs = 4000, pitchDeg = 0, t0 
 /**
  * @param {object} [o]
  * @param {'v2'|'legacy'} [o.protocol]
- * @param {number} [o.productId]         default 0x1401 (made up: the Beast's id is unknown)
+ * @param {number} [o.productId]         default 0x1201 (the Beast, VITURE's SDK hardware table)
  * @param {string} [o.productName]
  * @param {(tMs:number) => {x,y,z,w}} [o.pose]  camera-convention head pose
  * @param {{src:number[], sign:number[]}} [o.deviceAxes]  sensor axes (identity by default)
@@ -38,7 +38,7 @@ export function yawSweep({ amplitudeDeg = 60, periodMs = 4000, pitchDeg = 0, t0 
  * @param {() => number} [o.now]
  */
 export function createSimulatedGlasses({
-  protocol = 'v2', productId = 0x1401, productName = 'VITURE Beast (simulated)', pose = () => ({ x: 0, y: 0, z: 0, w: 1 }),
+  protocol = 'v2', productId = 0x1201, productName = 'VITURE Beast (simulated)', pose = () => ({ x: 0, y: 0, z: 0, w: 1 }),
   deviceAxes = { src: [0, 1, 2], sign: [1, 1, 1] }, streamOnOpen = false, interfaces = 2, startGranted = false,
   now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
 } = {}) {

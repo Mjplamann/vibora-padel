@@ -66,6 +66,19 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Glasses and a Joy-Con together.** The racket page (`?joycon=1`) now has **PLAY IN VITURE
+  GLASSES**: glasses mode on, the court through your own eyes, and the glasses' head tracking
+  asked for (Chrome or Edge), plus a **3D** switch for side-by-side. The Joy-Con's thumb stick
+  pressed in re-centres the view, the racket and where you stand in one go. The camera that moves
+  you comes back by itself on the next visit, so one link brings the whole setup up
+  (`?joycon=1&glasses=1`). The Beast and Phantom Beast are known devices (0x1201, 0x1211, 0x1221
+  in VITURE's SDK hardware table).
+- **The racket meets the ball.** A tracked racket used to follow your arm only, so the strings
+  could be half a metre or more from the ball when it was struck. From the swing, the strings are
+  now drawn onto the contact within a frame, stay through it and let go into your own
+  follow-through; a ball past your stretch is met with the arm and the racket in one line.
+- **The hit in your hand.** The Joy-Con's rumble is the strike: a clean ball is a short bright
+  crack with a small ring after it, harder with pace; a ball off the frame is a dull, longer buzz.
 - **Real swing physics (Joy-Con).** With a Joy-Con as the racket the ball now leaves the
   strings by the swing, not by a preset shot: the racket head's speed (how fast the stick
   turns), its path and the way the face points go through the racket impact model, so a faster

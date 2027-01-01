@@ -14,6 +14,8 @@ export const XR_CSS = `
 html.xr-compact { font-size: clamp(13px, 1.0vw, 24px); --safe-x: 11vw; --safe-y: 9vh; }
 html.xr-compact .vp-hud .hud-tl .pip { width: 9rem; height: auto; aspect-ratio: 4 / 3; opacity: 0.75; }
 html.xr-stereo .vp-hud, html.xr-stereo .vp-banner, html.xr-stereo .vp-toasts, html.xr-stereo .vp-replay { visibility: hidden !important; }
+/* Racket page (Joy-Con): its pill, camera preview and play bar would be split between the eyes too. */
+html.xr-stereo .vpad-pill, html.xr-stereo .vbody, html.xr-stereo .vpm-bar, html.xr-stereo .vpm-gear, html.xr-stereo .vpm-chip { visibility: hidden !important; }
 
 .xr-panel { grid-column: 1 / -1; margin-top: 0.4rem; }
 .xr-panel .xr-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }

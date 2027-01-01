@@ -23,6 +23,10 @@ export const VITURE_MODELS = Object.freeze({
   0x1121: 'VITURE Luma Pro', 0x1141: 'VITURE Luma Pro',
   0x1131: 'VITURE Luma',
   0x1301: 'VITURE Pro 2 (Gen2)',
+  0x1151: 'VITURE Luma Cyber',
+  0x1101: 'VITURE Luma Ultra', 0x1104: 'VITURE Luma Ultra',
+  // VITURE's SDK hardware table (viture.com/developer/glasses-sdk): Gen2 devices like the Pro 2.
+  0x1201: 'VITURE Beast', 0x1211: 'VITURE Beast', 0x1221: 'VITURE Phantom Beast',
 });
 
 export const V2 = Object.freeze({

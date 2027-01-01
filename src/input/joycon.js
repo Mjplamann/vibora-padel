@@ -133,6 +133,31 @@ export function encodeRumble(lowHz, highHz, amplitude, packet = 0) {
   return s;
 }
 
+/**
+ * What the hand feels when the ball is struck ('player:hit' { effort, kmh, shot }): pulses for the
+ * rumble motor. A ball off the middle of the strings is a short bright crack and a small ring
+ * after it, harder with pace; one off the frame is a dull, longer buzz that rattles.
+ * @returns {{amp:number, ms:number, lowHz:number, highHz:number, gap?:number}[]}
+ */
+export function hitRumble(p) {
+  const e = p && Number.isFinite(p.effort) ? clamp(p.effort, 0, 1) : 0.6;
+  const th = p && p.shot && p.shot.timingHit;
+  const q = th && Number.isFinite(th.quality) ? clamp(th.quality, 0, 1) : 0.8;
+  const kmh = p && Number.isFinite(p.kmh) ? p.kmh : 40 + 60 * e;
+  const power = clamp(Math.max(e * 0.8, (kmh - 25) / 95), 0, 1);
+  if (q < 0.45) {
+    return [
+      { amp: 0.4 + 0.35 * power, ms: 70, lowHz: 70, highHz: 120, gap: 25 },
+      { amp: 0.25 + 0.25 * power, ms: 90, lowHz: 55, highHz: 100 },
+    ];
+  }
+  const clean = clamp((q - 0.45) / 0.45, 0, 1);
+  return [
+    { amp: 0.4 + 0.6 * power, ms: Math.round(28 + 30 * power), lowHz: 170 + 60 * clean, highHz: 340 + 160 * clean, gap: 8 },
+    { amp: 0.12 + 0.22 * power, ms: Math.round(40 + 50 * power), lowHz: 120, highHz: 250 },
+  ];
+}
+
 /** An output report 0x01 (rumble kept neutral) carrying a subcommand. */
 export function subcommand(id, arg, packet = 0) {
   return new Uint8Array([packet & 0x0f, 0x00, 0x01, 0x40, 0x40, 0x00, 0x01, 0x40, 0x40, id, arg]);
@@ -265,6 +290,19 @@ export function createJoyConRacket({ onEvent, isServing = () => false, onState =
     rumbleTimer = setTimeout(() => send(u, 0x10, encodeRumble(lowHz, highHz, 0, u.packet++)), ms);
   }
   const rumble = (amp, ms, lowHz, highHz) => rumbleOn(racket || units[0], amp, ms, lowHz, highHz);
+  /** Pulses one after another: [{ amp, ms, lowHz, highHz, gap }] (hitRumble). */
+  let seqTimer = null;
+  function rumbleSeq(pulses) {
+    clearTimeout(seqTimer);
+    let i = 0;
+    const next = () => {
+      const p = pulses[i++];
+      if (!p) return;
+      rumble(p.amp, p.ms, p.lowHz, p.highHz);
+      if (i < pulses.length) seqTimer = setTimeout(next, p.ms + (p.gap || 0));
+    };
+    next();
+  }
 
   function state(extra = {}) {
     stats.connected = units.length > 0;
@@ -341,7 +379,7 @@ export function createJoyConRacket({ onEvent, isServing = () => false, onState =
     },
     /** The racket points at the screen now (also: press the thumb stick in). */
     recenter() { if (racket) racket.aim.recenter(); },
-    hit(p) { const e = p && Number.isFinite(p.effort) ? clamp(p.effort, 0, 1) : 0.6; rumble(0.35 + 0.6 * e, 60 + 70 * e); },
+    hit(p) { rumbleSeq(hitRumble(p)); },
     miss() { rumble(0.15, 40, 80, 160); },
     point(won) {
       if (!won) { rumble(0.3, 160, 60, 120); return; }
