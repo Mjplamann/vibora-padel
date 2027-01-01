@@ -584,7 +584,7 @@ export function createActorAnimator(human) {
     gM.y += cur.jump * bs;
     toM(cur.a, aM);
     toM(cur.n, nM);
-    let offLet = 0;
+    let offLet = 0, liveW = 0;
     if (ctx.racket && ctx.racket.grip) {
       // racketWeight < 1 (a tracked racket easing in or out): part way from the pose's own racket.
       const rw = ctx.racketWeight === undefined ? 1 : clamp(ctx.racketWeight, 0, 1);
@@ -593,6 +593,7 @@ export function createActorAnimator(human) {
       solver.dirToModel(ctx.racket.axis, wAxis);
       solver.dirToModel(ctx.racket.normal, wNorm);
       wAxis.normalize();
+      liveW = rw;
       // The free hand stays on the throat while the racket is near the pose's own; it lets go as the racket leaves.
       offLet = clamp(ctx.offFree || 0, 0, 1) * clamp((gM.distanceTo(wGripM) / bs - 0.2) / 0.35, 0, 1);
       gM.lerp(wGripM, rw);
@@ -614,6 +615,11 @@ export function createActorAnimator(human) {
     // Elbow pole: down / out / back, swinging outward and forward for overheads.
     const over = clamp((T.arm[rs].wrist.y - 1.35 * bs) / (0.35 * bs), 0, 1);
     T.arm[rs].pole.set(-mir * (0.7 + 0.3 * over), -1 + 1.4 * over, -0.35 + 0.2 * over).normalize();
+    // A tracked racket says where its arm's elbow is (input/touch.js liveReach): the elbow goes there.
+    if (liveW > 0 && ctx.racket.elbow) {
+      solver.dirToModel(ctx.racket.elbow, wNorm);
+      if (wNorm.lengthSq() > 1e-6) T.arm[rs].pole.lerp(wNorm.normalize(), liveW).normalize();
+    }
     T.clavRaise[rs] = over;
 
     // Off hand: cradle at the throat, or its own target (palm in, fingers forward-down).

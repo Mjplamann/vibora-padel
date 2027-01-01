@@ -252,7 +252,13 @@ describe('close mode: movement, frame watch and calibration', () => {
     assert.deepEqual(c.range, CAL_RANGES.upper);
     assert.deepEqual([...CAL_RANGES.upper], [...DISTANCE_RANGES.upper]);
     assert.ok(c.ok, c.msg);
-    assert.ok(!bodyCheck({ visible: vis, bodyInFrame: 0.4, distance: 1.1 }).ok, 'too close');
+    // Round 10: next to the Mac (a glasses cable) is accepted; it says what is and is not tracked there.
+    const near = bodyCheck({ visible: vis, bodyInFrame: 0.4, distance: 0.9 });
+    assert.ok(near.ok && near.near && /where you stand is tracked/.test(near.msg), near.msg);
+    assert.ok(!c.near);
+    const tooClose = bodyCheck({ visible: vis, bodyInFrame: 0.4, distance: 0.45 });
+    assert.ok(!tooClose.ok && /Step back about/.test(tooClose.msg), 'too close');
+    assert.ok(closeRangeBoost(0.9).lateral > closeRangeBoost(1.3).lateral && closeRangeBoost(0.5).lateral <= 2.2 && Math.abs(closeRangeBoost(1.3).lateral - 1.45) < 1e-9);
     assert.match(bodyCheck({ visible: { ...vis, head: false }, bodyInFrame: 0.2, distance: 1.4 }).msg, /chest height/);
     const full = bodyCheck({ visible: { head: true, shoulders: true, hips: true, knees: true, ankles: true }, bodyInFrame: 1, distance: 2.8 });
     assert.equal(full.mode, 'full');

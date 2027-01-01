@@ -50,13 +50,16 @@ export function softDeadzone(v, deadzone, knee = deadzone) {
  * boosted by (REF_DISTANCE / d0)^exponent, clamped to [1, max]. Full-body play (2.2 m and beyond)
  * keeps the gains as set.
  */
-export const CLOSE_RANGE_BOOST = Object.freeze({ refDistance: 2.6, exponent: 0.75, max: 1.45 });
+// Round 10: under nearFrom m (a player tethered next to the camera has a step or less of room)
+// the cap rises toward nearMax at nearTo m.
+export const CLOSE_RANGE_BOOST = Object.freeze({ refDistance: 2.6, exponent: 0.75, max: 1.45, nearFrom: 1.3, nearTo: 0.8, nearMax: 2.2 });
 
 /** Gain boost { lateral, depth } for a calibration distance d0 (m) in close mode. */
 export function closeRangeBoost(d0) {
   const B = CLOSE_RANGE_BOOST;
   if (!(d0 > 0)) return { lateral: 1, depth: 1 };
-  const k = clamp((B.refDistance / d0) ** B.exponent, 1, B.max);
+  const near = clamp((B.nearFrom - d0) / (B.nearFrom - B.nearTo), 0, 1);
+  const k = clamp((B.refDistance / d0) ** B.exponent, 1, B.max + (B.nearMax - B.max) * near);
   return { lateral: k, depth: k };
 }
 

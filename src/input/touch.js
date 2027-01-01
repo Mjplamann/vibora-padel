@@ -74,10 +74,23 @@ export const TOUCH = Object.freeze({
    * stiffness (1/s) and speed cap (m/s); a reading older than liveStale (ms) no longer counts; the
    * avatar's arm eases onto it in liveEase (s).
    */
+  /**
+   * Body move (input/bodyMove.js, the camera sees where the player stands): between balls full
+   * tilt is bodyRange m from home, reached with the time constant bodyEase (s).
+   */
+  bodyRange: 2.5,
+  bodyEase: 0.14,
+  /** No reading for this long (ms, the camera stopped): the body move lets go. */
+  bodyStale: 900,
   liveK: 30,
   liveMax: 18,
   liveStale: 350,
   liveEase: 0.18,
+  /** The stick's twist turns the string face by at most liveRoll rad, at liveRollGain of its own turn. */
+  liveRoll: 0.8,
+  liveRollGain: 0.7,
+  /** The arm's own directions (elbow, face) are eased with this rate (1/s) so they never snap. */
+  liveArmK: 16,
 });
 
 /** World settings swipe mode keeps (applied every tick; app/game.js may also pass them as overrides). */
@@ -126,30 +139,76 @@ export function dirOf(az, pathDeg, out = new Vec3()) {
   return out.set(Math.sin(az) * Math.cos(p), Math.sin(p), -Math.cos(az) * Math.cos(p));
 }
 
+/** The racket's handle crosses the palm at this angle from the forearm (render/handPose.js GRIP.angleDeg). */
+const GRIP_ANGLE = (47 * Math.PI) / 180;
+/** The wrist from the grip point: along the hand, and the handle's offset off the palm (handPose.js GRIP). */
+const GRIP_FORWARD = 0.071, GRIP_PALM = 0.037;
+/** Upper arm and forearm (render/humanModel.js, a 1.80 m body). */
+const ARM_UPPER = 0.285, ARM_FORE = 0.255;
+
 /**
  * Where the sweet spot is (body-relative, m) for a racket pointing along `a` (unit, court axes):
- * a bent arm from the hitting shoulder. Level or low, the upper arm hangs and the forearm reaches;
- * the higher the racket points, the more the whole arm lifts, up to a full overhead reach.
+ * an arm a person could hold it with. An inertial stick gives the racket's direction, not the
+ * hand's place, so the arm is built back from the racket:
+ *  - the wrist is straight: the racket leaves the hand GRIP_ANGLE off the forearm, toward the
+ *    thumb, so the forearm points that much below / inside the racket (the racket up and forward
+ *    in the ready position is a level forearm; the racket level is a forearm sloping down);
+ *  - level or low the upper arm hangs (a little out and forward, further forward when the racket
+ *    is across the body so the hand clears the chest); the higher the racket points, the more
+ *    the whole arm lifts, up to a straight overhead reach;
+ *  - the string face is square to that arm (the palm's side), which is what `arm.normal` says.
  * @param {{x:number,y:number,z:number}} a
  * @param {Vec3} shoulderPos body-relative hitting shoulder
  * @param {number} k body scale (1 = 1.75 m)
  * @param {number} dm +1 right-handed, -1 left-handed
+ * @param {Vec3} out the sweet spot
+ * @param {{ elbow: Vec3, fore: Vec3, normal: Vec3 }|null} arm out: the upper arm's and the forearm's
+ *   direction and the face normal of a neutral wrist (unit)
  */
-export function liveReach(a, shoulderPos, k, dm, out = new Vec3()) {
+export function liveReach(a, shoulderPos, k, dm, out = new Vec3(), arm = null) {
   const raise = smoothstep(0.6, 1, a.y);
-  // Upper arm: hanging (a little out and forward), or lifted up and out.
-  let ux = lerp(dm * 0.2 + 0.35 * a.x, dm * 0.35, raise);
-  let uy = lerp(-0.8 + 0.35 * a.y, 0.55, raise);
-  let uz = lerp(-0.15 + 0.35 * a.z, -0.1, raise);
-  const un = Math.hypot(ux, uy, uz) || 1;
-  ux /= un; uy /= un; uz /= un;
-  // Forearm: along the racket, less the wrist's cock (the racket points above the forearm).
-  let fx = a.x, fy = a.y - 0.6 * (1 - raise), fz = a.z - 0.3 * (1 - raise);
+  // The wrist's cock: the forearm lies GRIP_ANGLE below the racket (less overhead: a smash is hit
+  // with the racket nearly in line with the arm). Straight up or straight down the angle closes,
+  // so the forearm never snaps round: there the arm and the racket are one line.
+  const flat = Math.hypot(a.x, a.z);
+  const qs = 1 / Math.max(flat, 0.35);
+  const qx = a.y * a.x * qs, qy = -(1 - a.y * a.y) * qs, qz = a.y * a.z * qs;
+  const ang = GRIP_ANGLE * (1 - 0.75 * raise);
+  let fx = Math.cos(ang) * a.x + Math.sin(ang) * qx, fy = Math.cos(ang) * a.y + Math.sin(ang) * qy, fz = Math.cos(ang) * a.z + Math.sin(ang) * qz;
   const fn = Math.hypot(fx, fy, fz) || 1;
   fx /= fn; fy /= fn; fz /= fn;
-  const U = 0.27 * k, F = 0.25 * k, R = RACKET.sweetSpotY;
-  out.set(shoulderPos.x + U * ux + F * fx + R * a.x, shoulderPos.y + U * uy + F * fy + R * a.y, shoulderPos.z + U * uz + F * fz + R * a.z);
+  // Upper arm: hanging (a little out and forward), or lifted up and out. Across the body the elbow
+  // comes forward so the hand passes in front of the chest.
+  const across = Math.max(0, -dm * a.x) * (1 - raise);
+  let ux = lerp(dm * 0.22 + 0.3 * a.x, dm * 0.35, raise);
+  let uy = lerp(-0.85 + 0.3 * a.y, 0.55, raise);
+  let uz = lerp(-0.12 + 0.3 * a.z - 0.55 * across, -0.1, raise);
+  const un = Math.hypot(ux, uy, uz) || 1;
+  ux /= un; uy /= un; uz /= un;
+  // Face normal of a straight wrist: the palm's side of the plane the racket and the forearm span
+  // (a racket pointing forward or up: the palm faces the body's midline; out to the hitting side:
+  // the palm faces the net; across the body: the back of the hand does). Near straight up and
+  // straight down that plane spins with the smallest tilt, so there the palm settles facing the midline.
+  let nx = dm * a.z, ny = 0, nz = dm * -a.x;
+  const near = Math.max(0, 0.35 - flat) * 3;
+  nx += near * -dm * (1 - a.x * a.x);
+  ny += near * dm * a.x * a.y;
+  nz += near * dm * a.x * a.z;
+  let nn = Math.hypot(nx, ny, nz);
+  if (nn < 1e-4) { nx = -dm; ny = 0; nz = 0; nn = 1; }
+  nx /= nn; ny /= nn; nz /= nn;
+  const U = ARM_UPPER * k, F = (ARM_FORE + GRIP_FORWARD) * k, Pm = GRIP_PALM * k, R = RACKET.sweetSpotY;
+  out.set(
+    shoulderPos.x + U * ux + F * fx + Pm * nx + R * a.x,
+    shoulderPos.y + U * uy + F * fy + Pm * ny + R * a.y,
+    shoulderPos.z + U * uz + F * fz + Pm * nz + R * a.z,
+  );
   out.y = Math.max(0.12, out.y);
+  if (arm) {
+    arm.elbow.set(ux, uy, uz);
+    arm.fore.set(fx, fy, fz);
+    arm.normal.set(nx, ny, nz);
+  }
   return out;
 }
 
@@ -370,9 +429,15 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   let pendingTap = null;
   const stick = { x: 0, y: 0, active: false };
   const walk = { x: 0, z: 0 };
+  // Where the player stands in the room (setBody): a position, not a speed.
+  const body = { x: 0, y: 0, active: false, on: false, at: -Infinity };
   // A tracked racket (setLive): its direction and face in court axes, when it was read, and how
   // far the avatar's arm has eased onto it.
-  const live = { axis: new Vec3(0, 0.6, -0.8), normal: new Vec3(0, 0.8, 0.6), at: -Infinity, on: false, w: 0 };
+  const live = { axis: new Vec3(0, 0.6, -0.8), normal: new Vec3(0, 0.8, 0.6), roll: 0, at: -Infinity, on: false, w: 0 };
+  // The arm that holds it (liveReach): the upper arm's direction (the avatar's elbow follows it) and the face.
+  const liveArm = { elbow: new Vec3(0.2, -0.95, -0.1), fore: new Vec3(0, 0, -1), normal: new Vec3(-1, 0, 0) };
+  const liveElbow = new Vec3(0.2, -0.95, -0.1), liveFace = new Vec3(-1, 0, 0);
+  let liveArmInit = false;
   const liveOut = { pose: null, weight: 0 };
   const nowMs = () => (globalThis.performance ? performance.now() : Date.now());
   let disp = null; // the shown swing: { s0, sw, stroke, cp, prep, from: Vec3, offset: Vec3 }
@@ -380,7 +445,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   let lastTime = null;
   const pose = createRacketPose();
   const shownPose = createRacketPose();
-  const tmpP = new Vec3(), tmpV = new Vec3(), tmpC = new Vec3(), shoulder = new Vec3(), face = new Vec3();
+  const tmpP = new Vec3(), tmpV = new Vec3(), tmpC = new Vec3(), tmpD = new Vec3(), shoulder = new Vec3(), face = new Vec3();
   const ppOut = { x: 0, z: 0 };
   const ballOut = { pos: new Vec3(), vel: new Vec3(), spin: new Vec3(), t: 0, outside: false, atRest: false, lastSurface: null, id: 0 };
   const log = []; // last 60 swings: { cPeak, tStar, e, effort, kind, aimX, result, speed, at }
@@ -531,6 +596,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
 
   function position(world, human, dt) {
     const pl = world.player;
+    body.active = body.on && nowMs() - body.at < TOUCH.bodyStale;
     const P = livePlan(world);
     const cfg = timingConfig(world);
     let tx, tz;
@@ -549,14 +615,22 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       if (stick.active && (stick.x || stick.y)) {
         walk.x = clamp(walk.x + stick.x * TOUCH.stickWalk * dt, -TOUCH.stickRange, TOUCH.stickRange);
         walk.z = clamp(walk.z - stick.y * TOUCH.stickWalk * dt, -TOUCH.stickRange, TOUCH.stickRange);
+      } else if (body.active) {
+        // Where the player stands is where the avatar stands, measured from home.
+        const k = 1 - Math.exp(-dt / TOUCH.bodyEase);
+        walk.x += (body.x * TOUCH.bodyRange - walk.x) * k;
+        walk.z += (-body.y * TOUCH.bodyRange - walk.z) * k;
       }
       tx = pl.home.x + walk.x;
       tz = pl.home.z + walk.z;
-    } else if (stick.active) {
-      tx += stick.x * TOUCH.stickOffset;
-      tz -= stick.y * TOUCH.stickOffset;
+    } else if (stick.active || body.active) {
+      // A ball is coming: the game runs to it; the stick and the player's own step shift the stance.
+      const sx = clamp((stick.active ? stick.x : 0) + (body.active ? body.x : 0), -1, 1);
+      const sy = clamp((stick.active ? stick.y : 0) + (body.active ? body.y : 0), -1, 1);
+      tx += sx * TOUCH.stickOffset;
+      tz -= sy * TOUCH.stickOffset;
     }
-    if (planned) {
+    if (planned && !body.active) {
       // The auto stance takes over: an old walk offset fades.
       const f = Math.exp(-dt / 1.5);
       walk.x *= f;
@@ -751,14 +825,30 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     live.w = clamp(live.w + (tracked ? dt : -dt) / TOUCH.liveEase, 0, 1);
     if (tracked) {
       shoulderRel(world, 'fh', shoulder);
-      follow(shown, liveReach(live.axis, shoulder, kOf(world), dom(), tmpC), dt);
+      follow(shown, liveReach(live.axis, shoulder, kOf(world), dom(), tmpC, liveArm), dt);
       if (disp && !disp.done && world.time - disp.s0 > 0.6) disp.done = true;
+      // The arm's directions are eased: a racket swung through "straight in line with the forearm"
+      // must not flip the elbow or the face in one frame.
+      const ka = liveArmInit ? 1 - Math.exp(-TOUCH.liveArmK * dt) : 1;
+      liveArmInit = true;
+      liveElbow.addScaled(tmpD.copy(liveArm.elbow).sub(liveElbow), ka).normalize();
+      liveFace.addScaled(tmpD.copy(liveArm.normal).sub(liveFace), ka);
       shownPose.axis.copy(live.axis);
-      shownPose.normal.copy(live.normal).addScaled(shownPose.axis, -live.normal.dot(live.axis));
-      if (shownPose.normal.lengthSq() < 1e-6) shownPose.normal.set(0, 0, -1).addScaled(shownPose.axis, shownPose.axis.z);
+      // The face: square to the arm (a straight wrist), turned by the stick's own twist.
+      shownPose.normal.copy(liveFace).addScaled(shownPose.axis, -liveFace.dot(live.axis));
+      if (shownPose.normal.lengthSq() < 1e-6) shownPose.normal.copy(liveArm.normal);
       shownPose.normal.normalize();
+      const roll = clamp(live.roll * TOUCH.liveRollGain, -TOUCH.liveRoll, TOUCH.liveRoll);
+      if (roll) {
+        const c = Math.cos(roll), sn = Math.sin(roll);
+        tmpD.copy(shownPose.axis).cross(shownPose.normal);
+        shownPose.normal.scale(c).addScaled(tmpD, sn).normalize();
+      }
+      shownPose.elbow = liveElbow;
       return publishShown(world);
     }
+    shownPose.elbow = null;
+    liveArmInit = false;
     if (disp && world.time >= disp.s0) {
       const sw = disp.sw;
       const tau = world.time - disp.s0;
@@ -906,6 +996,17 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       stick.active = !!active;
     },
     /**
+     * Where the player stands in the room (input/bodyMove.js): x + = a step to the right, y + = a
+     * step toward the net, -1 .. 1, from their spot. A position: it holds while they stand there.
+     */
+    setBody(x, y, active = true) {
+      body.x = clamp(Number.isFinite(x) ? x : 0, -1, 1);
+      body.y = clamp(Number.isFinite(y) ? y : 0, -1, 1);
+      body.on = !!active;
+      body.active = body.on;
+      body.at = nowMs();
+    },
+    /**
      * Every fixed tick of the game (after stepWorld): overrides, positioning, queued swipes, the
      * capture stream into the timing judge, and the shown racket / actor.
      */
@@ -948,6 +1049,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       if (la < 0.5) return;
       live.axis.set(a.x / la, a.y / la, a.z / la);
       live.normal.set(n.x, n.y, n.z);
+      live.roll = Number.isFinite(e.roll) ? e.roll : 0;
       live.at = nowMs();
     },
     /** stage.syncWorld({ selfRacket }): the shown racket for the avatar's hand and how much of it (0..1), or null. */

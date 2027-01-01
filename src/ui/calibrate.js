@@ -1,15 +1,19 @@
 // Calibration screen logic and panels for close mode (round 4). The first real player stood very
 // far back because the old check wanted head to ankles in the picture; the tracker now also
-// works from the upper body at 1.3–2.2 m (tracking/body.js CLOSE). This module decides the
-// body step ("in frame": upper body accepted), the mode-aware distance meter (close 1.3–2.2 m,
+// works from the upper body at 0.6–2.2 m (tracking/body.js CLOSE; round 10: down from 1.3 m for a
+// player held next to the Mac by a glasses cable, where head and shoulders are all the camera
+// sees). This module decides the
+// body step ("in frame": upper body accepted), the mode-aware distance meter (close 0.6–2.2 m,
 // full body 2.2–3.5 m), the camera placement tip ("camera at chest height"), the stand-on-spot
 // check and the play-area readout with the movement gains in use. ui.js renders these panels
 // and calls update*() from its frame loop (calUpdate). The decisions are pure (Node tests).
 
 /** Ideal distance (m) per tracking mode (tracking/body.js DISTANCE_RANGES). */
-export const CAL_RANGES = Object.freeze({ upper: Object.freeze([1.3, 2.2]), full: Object.freeze([2.2, 3.5]) });
+export const CAL_RANGES = Object.freeze({ upper: Object.freeze([0.6, 2.2]), full: Object.freeze([2.2, 3.5]) });
+/** Closer than this (m) a swing's hand leaves the picture: position is tracked, wide swings are not. */
+export const CAL_NEAR = 1.3;
 /** Distance meter scale (m). */
-export const CAL_SCALE = Object.freeze([1.0, 4.6]);
+export const CAL_SCALE = Object.freeze([0.4, 4.6]);
 /** Seconds the body check must hold before the step auto-advances. */
 export const BODY_HOLD_S = 1.5;
 /** Parts shown in the body check: [id, EN, ES, needed in close mode]. */
@@ -26,8 +30,8 @@ export const CAL_STEPS_CLOSE = Object.freeze([
   { id: 'area', en: 'Play area', es: 'Zona de juego' },
 ]);
 export const CAMERA_TIP = Object.freeze({
-  en: 'Camera at chest height (about 1.2–1.4 m) and level: a MacBook on a shelf or a stack of books, screen upright. Close (1.3–2.2 m) the camera only needs your head, shoulders and arms.',
-  es: 'Cámara a la altura del pecho (1,2–1,4 m) y recta. De cerca (1,3–2,2 m) basta con ver cabeza, hombros y brazos.',
+  en: 'Camera at chest height (about 1.2–1.4 m) and level: a MacBook on a shelf or a stack of books, screen upright. Close (1.3–2.2 m) the camera only needs your head, shoulders and arms. Very close (0.6–1.3 m, a glasses cable): tilt the screen back until your head and shoulders are in the picture; for a wider picture use 0.5x in the Mac\'s camera menu (newer MacBooks) or an iPhone as the camera.',
+  es: 'Cámara a la altura del pecho (1,2–1,4 m) y recta. De cerca (1,3–2,2 m) basta con ver cabeza, hombros y brazos. Muy cerca (0,6–1,3 m): inclina la pantalla hasta ver cabeza y hombros.',
 });
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -73,11 +77,15 @@ export function bodyCheck(st = {}) {
     msg = `Step back about ${Math.round((range[0] + 0.15 - dist) * 100)} cm`;
     es = 'Un paso atrás';
   } else if (mode === 'upper' && dist > range[1] + 0.05) {
-    msg = 'Come closer (1.3–2.2 m), or step back until your feet are in view (2.2–3.5 m)';
-    es = 'Acércate (1,3–2,2 m) o aléjate hasta ver los pies';
+    msg = 'Come closer (0.6–2.2 m), or step back until your feet are in view (2.2–3.5 m)';
+    es = 'Acércate (0,6–2,2 m) o aléjate hasta ver los pies';
   } else if (dist > range[1] + 0.05) {
     msg = `Come closer about ${Math.round((dist - range[1] + 0.15) * 100)} cm`;
     es = 'Acércate un poco';
+  } else if (mode === 'upper' && dist < CAL_NEAR) {
+    // Round 10: this close only the head and shoulders are seen. That is enough for where you stand.
+    msg = 'Very close: where you stand is tracked. A wide swing leaves the picture here, so swing a Joy-Con or use a wider camera view. Hold it there…';
+    es = 'Muy cerca: se sigue tu posición; el brazo sale de la imagen al golpear.';
   } else if (mode === 'upper') {
     msg = 'Close mode: upper body tracked. Perfect, hold it there…';
     es = 'Modo cercano: perfecto, quieto…';
@@ -87,7 +95,8 @@ export function bodyCheck(st = {}) {
   }
   const ok = inFrame && distOk;
   const needed = mode === 'full' ? ['head', 'shoulders', 'hips', 'knees', 'ankles'] : ['head', 'shoulders'];
-  return { mode, parts: vis, needed, inFrame, dist, range, distOk, ok, msg, es, level: ok ? 'ok' : bif ? 'warn' : 'off', tracking, bif };
+  const near = mode === 'upper' && distOk && dist < CAL_NEAR;
+  return { mode, parts: vis, needed, inFrame, dist, range, distOk, ok, near, msg, es, level: ok ? 'ok' : bif ? 'warn' : 'off', tracking, bif };
 }
 
 /** Stand-on-your-spot check: the upper body in view (close mode accepted) and still. */
@@ -132,7 +141,7 @@ export function bodyPanelHtml({ esc = (t) => String(t), check = '' } = {}) {
   const band = (key, r, label) => `<span class="dm-ideal" data-k="ideal-${key}" data-label="${label}" style="left:${distPos(r[0]) * 100}%;width:${(distPos(r[1]) - distPos(r[0])) * 100}%"></span>`;
   return `
     <h3 class="cal-title">Step into frame<span class="es">Entra en el encuadre</span></h3>
-    <p class="cal-lead">Stand <b>1.3–2.2 m</b> from the camera (close: head, shoulders and arms in view) or <b>2.2–3.5 m</b> (head to ankles).</p>
+    <p class="cal-lead">Stand <b>1.3–2.2 m</b> from the camera (close: head, shoulders and arms in view) or <b>2.2–3.5 m</b> (head to ankles). Tied to the Mac by a cable? <b>0.6–1.3 m</b> works too: head and shoulders in view.</p>
     <div class="parts" role="list">${CAL_PARTS.map(([id, en, es, need]) => `<span class="part" role="listitem" data-part="${id}"${need ? '' : ' data-optional="1"'}><i>${check}</i>${esc(en)}<small>${esc(es)}</small></span>`).join('')}</div>
     <div class="meter-row"><span class="meter-label">Tracking<span class="es">Seguimiento</span></span><span class="meter-val" data-k="mode">—</span></div>
     <div class="bar-meter" data-k="bif-bar"><i></i></div>
@@ -140,7 +149,7 @@ export function bodyPanelHtml({ esc = (t) => String(t), check = '' } = {}) {
     <div class="dist-meter" aria-hidden="true">
       ${band('upper', CAL_RANGES.upper, 'Close')}${band('full', CAL_RANGES.full, 'Full body')}
       <span class="dm-mark" data-k="dist-mark"></span>
-      ${[1.3, 2.2, 3.5, 4.5].map((v) => `<span class="dm-tick" style="left:${distPos(v) * 100}%">${v.toFixed(1)}</span>`).join('')}
+      ${[0.6, 1.3, 2.2, 3.5, 4.5].map((v) => `<span class="dm-tick" style="left:${distPos(v) * 100}%">${v.toFixed(1)}</span>`).join('')}
     </div>
     <p class="cal-msg" data-k="msg" aria-live="polite"></p>
     <p class="cal-lead cal-tip" data-k="tip">${esc(CAMERA_TIP.en)}<span class="es">${esc(CAMERA_TIP.es)}</span></p>
@@ -165,7 +174,7 @@ export function updateBodyPanel(scope, status, calib = null, nowMs = 0) {
     // Close mode: the legs are optional (dimmed when not seen).
     el.style.opacity = !need && c.mode !== 'full' && !c.parts[id] ? '0.45' : '';
   }
-  setText(q('mode'), c.mode === 'full' ? 'Full body' : c.mode === 'upper' ? 'Close · upper body' : '—');
+  setText(q('mode'), c.mode === 'full' ? 'Full body' : c.near ? 'Very close · head and shoulders' : c.mode === 'upper' ? 'Close · upper body' : '—');
   const bar = q('bif-bar');
   if (bar) {
     const n = c.needed.filter((p) => c.parts[p]).length / c.needed.length;

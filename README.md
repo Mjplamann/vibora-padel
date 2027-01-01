@@ -66,6 +66,20 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Glasses, the Mac's camera and a Joy-Con together.** On the racket page (`?joycon=1`) click
+  *Move by where I stand (camera)*: the camera follows your head and shoulders and a step left,
+  right, forward or back moves you, while the Joy-Con stays the racket. Because the racket is no
+  longer the camera's job it works right next to the Mac (0.6 m and up), for a player held
+  there by a glasses cable. Press the Joy-Con's thumb stick in to make where you stand the
+  centre. The camera game's own set-up also accepts 0.6 to 1.3 m now (it says that wide swings
+  leave the picture that close). The lens itself cannot be widened from a web page: newer
+  MacBooks have a 0.5x setting in the menu bar's camera menu, and an iPhone can be the camera.
+- **Anatomy.** Legs no longer stretch behind a running player: feet stay within a leg's reach
+  at any speed and after a jump in position. The tracked racket arm is rebuilt from the racket
+  with a straight wrist and the elbow where an arm would have it.
+- **Sharper picture.** On a display with one device pixel per CSS pixel (AR glasses, an
+  external monitor) the game now renders above the display's resolution and scales down, on
+  Ultra and on Apple GPUs at High, and every tier ends with a contrast-adaptive sharpening pass.
 - **The arm follows the Joy-Con.** The Joy-Con is now tracked all the time, not only when it is
   swung: raise it, lower it or turn it and the racket arm on screen does the same (behind view
   and first person). The path of a swing aims the ball: mostly forward is straight, pulled across

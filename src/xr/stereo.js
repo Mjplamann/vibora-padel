@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { FINITE_GUARD_SHADER, GradedOutputPass, applyGradeUniforms } from '../render/scene.js';
+import { FINITE_GUARD_SHADER, GradedOutputPass, SharpenPass, applyGradeUniforms } from '../render/scene.js';
 import { sbsLayout, eyeOffsets, hudPlacement, BEAST } from './display.js';
 import { hudLines } from './hudText.js';
 
@@ -178,6 +178,8 @@ export function createStereoRenderer({ ipd = BEAST.ipdMm / 1000, layout = 'auto'
     composer.addPass(new ShaderPass(FINITE_GUARD_SHADER));
     outputPass = new GradedOutputPass();
     composer.addPass(outputPass);
+    // The glasses magnify every pixel: the same sharpening as the flat picture (render/scene.js).
+    composer.addPass(new SharpenPass(0.55));
     gradeKey = null;
     compKey = k;
     return composer;

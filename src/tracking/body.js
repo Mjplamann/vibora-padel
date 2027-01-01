@@ -415,7 +415,12 @@ export const CLOSE = Object.freeze({
   minImage: 0.012,
 });
 /** Ideal distance ranges (m) of the two tracking modes, for the calibration meter. */
-export const DISTANCE_RANGES = Object.freeze({ upper: Object.freeze([1.3, 2.2]), full: Object.freeze([2.2, 3.5]) });
+// Round 10: the close range starts at 0.6 m (a player tethered to the Mac by a glasses cable). Under
+// NEAR_DISTANCE only the head and shoulders stay in the picture: where the player stands is still
+// tracked; a wide swing's hand is not (ui/calibrate.js says so).
+export const DISTANCE_RANGES = Object.freeze({ upper: Object.freeze([0.6, 2.2]), full: Object.freeze([2.2, 3.5]) });
+/** Closer than this (m) the arms leave the picture in a swing. */
+export const NEAR_DISTANCE = 1.3;
 
 const LEG_IDX = [23, 24, 25, 26, 27, 28];
 const SHOULDER_IDX = [11, 12];

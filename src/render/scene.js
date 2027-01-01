@@ -13,6 +13,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 /**
  * NaN / Inf guard between the scene render and the bloom (real-world session: "a black screen
@@ -326,6 +327,54 @@ export class ScenePass extends Pass {
   }
 }
 
+/**
+ * Sharpening as the last step (round 10: "clearer and crisper"). Contrast-adaptive (after AMD's
+ * CAS): each pixel is pushed away from the average of its four neighbours, less where the local
+ * contrast is already high, so edges and turf / string / mesh detail gain definition without
+ * halos and flat areas keep no added noise. Works on the display-referred image (after tone
+ * mapping and the anti-aliasing passes). amount 0 .. 1.
+ */
+export const SHARPEN_SHADER = {
+  name: 'SharpenShader',
+  uniforms: { tDiffuse: { value: null }, uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, uAmount: { value: 0.5 } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec2 uTexel;
+    uniform float uAmount;
+    varying vec2 vUv;
+    void main() {
+      vec4 c4 = texture2D(tDiffuse, vUv);
+      vec3 c = c4.rgb;
+      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb;
+      vec3 s = texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
+      vec3 e = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb;
+      vec3 w = texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb;
+      vec3 mn = min(c, min(min(n, s), min(e, w)));
+      vec3 mx = max(c, max(max(n, s), max(e, w)));
+      vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+      vec3 k = amp * (-1.0 / mix(8.0, 5.0, clamp(uAmount, 0.0, 1.0)));
+      vec3 o = (c + (n + s + e + w) * k) / (1.0 + 4.0 * k);
+      gl_FragColor = vec4(clamp(o, 0.0, 1.0), c4.a);
+    }`,
+};
+
+export class SharpenPass extends ShaderPass {
+  constructor(amount = 0.5) {
+    super(SHARPEN_SHADER);
+    this.uniforms.uAmount.value = amount;
+  }
+
+  setSize(w, h) {
+    this.uniforms.uTexel.value.set(1 / Math.max(1, w), 1 / Math.max(1, h));
+  }
+}
+
 /** OutputPass (tone mapping + output colour space) with the venue grade applied in the same pass. */
 export class GradedOutputPass extends OutputPass {
   constructor() {
@@ -365,15 +414,15 @@ export function applyGradeUniforms(u, grade, aspect = 16 / 9) {
  */
 export const QUALITY = {
   ultra: {
-    msaa: 4, fxaa: false, smaa: true, maxPixelRatio: 2, shadowMapSize: 4096, shadowRadius: 6,
+    msaa: 4, fxaa: false, smaa: true, maxPixelRatio: 2, shadowMapSize: 4096, shadowRadius: 6, sharpen: 0.55,
     bloom: true, bloomStrength: 0.22, turfSize: 2048, envSize: 512, neighbors: true, fillLights: true, ao: 0.85, turfShells: 4,
   },
   high: {
-    msaa: 4, fxaa: false, smaa: true, maxPixelRatio: 1.5, shadowMapSize: 2048, shadowRadius: 5,
+    msaa: 4, fxaa: false, smaa: true, maxPixelRatio: 1.5, shadowMapSize: 2048, shadowRadius: 5, sharpen: 0.55,
     bloom: true, bloomStrength: 0.2, turfSize: 2048, envSize: 256, neighbors: true, fillLights: true, ao: 0.7, turfShells: 3,
   },
   balanced: {
-    msaa: 0, fxaa: true, smaa: false, maxPixelRatio: 1.0, shadowMapSize: 1024, shadowRadius: 3,
+    msaa: 0, fxaa: true, smaa: false, maxPixelRatio: 1.0, shadowMapSize: 1024, shadowRadius: 3, sharpen: 0.4,
     bloom: true, bloomStrength: 0.18, turfSize: 1024, envSize: 256, neighbors: true, fillLights: false, ao: 0, turfShells: 0,
   },
 };
@@ -433,7 +482,13 @@ export function createRenderer(canvas, { quality = 'high', dynamicResolution = t
   const appleGpu = /apple/i.test(gpuName) && !/swiftshader|software/i.test(gpuName);
   let gpuTimerReady = false;
   const tierCap = () => q.maxPixelRatio + (appleGpu && gpuTimerReady && tier === 'high' ? 0.25 : 0);
-  const maxRatio = () => Math.min(deviceRatio(), 2, tierCap());
+  // A display with one device pixel per CSS pixel (an external monitor, AR glasses such as the
+  // VITURE Beast): rendering at its own resolution is soft however it is anti-aliased. Where the
+  // GPU can pay for it (ultra, or an Apple GPU on high) the picture is rendered above the
+  // display's resolution, up to the tier's cap, and scaled down by the browser (supersampling);
+  // the dynamic resolution below still holds the frame rate.
+  const superSample = () => tier === 'ultra' || (appleGpu && tier === 'high');
+  const maxRatio = () => Math.min(superSample() ? Math.max(deviceRatio(), tierCap()) : deviceRatio(), 2, tierCap());
   let pixelRatio = maxRatio();
   let width = canvas.clientWidth || canvas.width || 1280;
   let height = canvas.clientHeight || canvas.height || 720;
@@ -445,6 +500,7 @@ export function createRenderer(canvas, { quality = 'high', dynamicResolution = t
   let outputPass = null;
   let fxaaPass = null;
   let smaaPass = null;
+  let sharpenPass = null;
   let gradeSeen = -1;
 
   function buildComposer() {
@@ -455,6 +511,7 @@ export function createRenderer(canvas, { quality = 'high', dynamicResolution = t
     outputPass?.dispose();
     fxaaPass?.dispose?.();
     smaaPass?.dispose?.();
+    sharpenPass?.dispose?.();
     const tw = Math.max(1, width * pixelRatio), th = Math.max(1, height * pixelRatio);
     // Single-sample, depthless HDR ping-pong: MSAA and depth live in the ScenePass target only.
     const target = new THREE.WebGLRenderTarget(tw, th, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -476,6 +533,9 @@ export function createRenderer(canvas, { quality = 'high', dynamicResolution = t
     fxaaPass = new FXAAPass();
     fxaaPass.enabled = q.fxaa;
     composer.addPass(fxaaPass);
+    sharpenPass = new SharpenPass(q.sharpen || 0);
+    sharpenPass.enabled = (q.sharpen || 0) > 0;
+    composer.addPass(sharpenPass);
     api.composer = composer;
   }
 
@@ -652,6 +712,10 @@ export function createRenderer(canvas, { quality = 'high', dynamicResolution = t
       aoPass.strength = q.ao || 0;
       fxaaPass.enabled = q.fxaa;
       smaaPass.enabled = !!q.smaa;
+      if (sharpenPass) {
+        sharpenPass.uniforms.uAmount.value = q.sharpen || 0;
+        sharpenPass.enabled = (q.sharpen || 0) > 0;
+      }
       applyShadowQuality();
       applySceneTier();
       applySize();

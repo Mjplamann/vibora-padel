@@ -114,8 +114,52 @@ if (mobile.input === 'touch' && inputMode === 'camera') inputMode = 'touch';
 // Phone racket (?pad=1): the phone pairs by QR code and its swings drive the swipe controller.
 let pad = null;
 let joycon = null;
+// Body move (input/bodyMove.js): with a racket in the hand the camera only has to see where the
+// player stands, so head and shoulders next to the Mac are enough.
+let bodyMove = null;
+let bodyCam = null;
+let bodyBusy = false;
+let bodyBtn = null;
+async function startBodyTracking() {
+  if (bodyBusy || !pad) return;
+  bodyBusy = true;
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw Object.assign(new Error('No camera API'), { name: window.isSecureContext ? 'Unsupported' : 'InsecureContext' });
+    }
+    pad.status('Opening the camera… allow it in the browser\'s prompt.');
+    const cams = await tracking.list({ requestPermission: true });
+    if (tracking.error) throw tracking.error;
+    if (!cams.length) throw Object.assign(new Error('No camera'), { name: 'NotFoundError' });
+    // Pressed again: the next camera (an iPhone as the Mac's camera sees wider and can stand further away).
+    const cur = tracking.camera ? tracking.camera.deviceId : null;
+    const i = cams.findIndex((c) => c.deviceId === cur);
+    const next = cur && cams.length > 1 ? cams[(i + 1) % cams.length].deviceId : null;
+    const cam = await tracking.open(next);
+    if (cam.presetKey && TRACKING.cameraPresets[cam.presetKey] && cam.presetKey !== S.cameraPreset) applySettings({ cameraPreset: cam.presetKey });
+    const [{ createBodyMove }, { createBodyCam }] = await Promise.all([import('./input/bodyMove.js'), import('./app/bodyCam.js')]);
+    bodyMove = createBodyMove();
+    bodyCam = bodyCam || createBodyCam();
+    bodyCam.show(cam.stream);
+    bodyCam.state('settle', 'Looking for you…');
+    if (bodyBtn) bodyBtn.textContent = cams.length > 1 ? 'USE THE NEXT CAMERA' : 'CAMERA ON';
+    pad.status(`Camera on: ${cam.label || 'camera'}. Stand where you will play with your head and shoulders in the little picture. A step moves you; press the Joy-Con\'s thumb stick in to make where you stand the centre.`);
+  } catch (err) {
+    const e = describeCameraError(err);
+    pad.status(`${e.title}. ${e.message}`);
+  } finally {
+    bodyBusy = false;
+  }
+}
 if (isRacketSearch(new URLSearchParams(location.search))) {
-  const onEvent = (e) => mobile.inject(e);
+  const onEvent = (e) => {
+    // The thumb stick pressed in: where the racket points and where the player stands are the centre.
+    if (e.type === 'recenter') {
+      if (bodyMove) bodyMove.recenter();
+      return;
+    }
+    mobile.inject(e);
+  };
   const isServing = () => !!(game && game.world && game.world.timing && game.world.timing.plan && game.world.timing.plan.serve);
   Promise.all([import('./app/padHost.js'), import('./input/joycon.js')]).then(([{ createPadHost }, { createJoyConRacket }]) => {
     pad = createPadHost({ onEvent, isServing });
@@ -136,6 +180,7 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
       pad.addButton('CONNECT A JOY-CON', 'Pair it in the Mac\'s Bluetooth settings first (hold the small round button on its rail). A second Joy-Con in your other hand moves you: connect it the same way.', () => joycon.connect());
       joycon.reconnect();
     } else pad.addButton('JOY-CON NEEDS CHROME', 'Open this page in Chrome or Edge to use a Joy-Con.', () => {}).disabled = true;
+    bodyBtn = pad.addButton('MOVE BY WHERE I STAND (CAMERA)', 'The camera follows your head and shoulders, so it works right next to the Mac. Step left, right, forward or back to move.', () => startBodyTracking());
   }).catch((err) => console.warn('[vibora] racket unavailable', err));
 }
 let game = null;
@@ -848,6 +893,14 @@ function onPoseFrame(frame) {
     return;
   }
   lastSample = sample;
+  if (bodyMove && inputMode === 'touch') {
+    const b = bodyMove.update(sample, frame.t);
+    mobile.controller.setBody(b.x, b.y, b.active);
+    if (bodyCam) {
+      bodyCam.state(b.active ? 'ok' : b.settling ? 'settle' : 'lost',
+        b.active ? `Following you · ${b.d.toFixed(1)} m · step to move` : b.settling ? 'Stand still a moment…' : 'Can\'t see you: head and shoulders in the picture');
+    }
+  }
   const m = motion.update(sample);
   const people = frame.people ? frame.people.length : 0;
   if (people) trackingSeen = true;

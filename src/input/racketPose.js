@@ -162,7 +162,8 @@ function rotateAbout(v, axis, ang) {
 export function createRacketAim({ flipUp = false, flipSide = false } = {}) {
   const ori = createOrientation();
   let sign = 1, yaw0 = null, roll0 = null;
-  const pose = { axis: [0, 0.6, -0.8], normal: [0, 0.8, 0.6], ready: false };
+  // roll: the stick's twist about the racket against where it rests (rad), for a face drawn on an arm.
+  const pose = { axis: [0, 0.6, -0.8], normal: [0, 0.8, 0.6], roll: 0, ready: false };
   const none = { upness: 0, dirX: 0 };
   // World -> court: a turn about y that brings the resting heading onto -z.
   const court = (v) => {
@@ -197,7 +198,8 @@ export function createRacketAim({ flipUp = false, flipSide = false } = {}) {
         const rho = Math.atan2(dot(cross(sq, zp), axis), dot(sq, zp));
         if (roll0 === null) roll0 = rho;
         else if (sp < AIM.restRate) roll0 += wrap(rho - roll0) * (1 - Math.exp(-dt / AIM.rollS));
-        normal = unit(rotateAbout(sq, axis, wrap(rho - roll0)));
+        pose.roll = wrap(rho - roll0);
+        normal = unit(rotateAbout(sq, axis, pose.roll));
       }
       pose.axis = mirror(axis);
       pose.normal = mirror(normal);

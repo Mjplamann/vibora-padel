@@ -183,7 +183,8 @@ const vec = (a) => ({ x: a[0], y: a[1], z: a[2] });
  * @param {{ onEvent: (e: object) => void, isServing?: () => boolean, onState?: (s: object) => void,
  *   flipUp?: boolean, flipSide?: boolean }} o
  *   onEvent receives swipe-style events for app/mobile.js inject: swing, tap, pause, stick
- *   ({ x, y, active }) and aim ({ axis, normal } in court axes, about 66 times a second).
+ *   ({ x, y, active }), aim ({ axis, normal } in court axes, about 66 times a second) and
+ *   recenter (the thumb stick pressed in: main.js re-centres where the player stands too).
  */
 export function createJoyConRacket({ onEvent, isServing = () => false, onState = () => {}, flipUp = false, flipSide = false } = {}) {
   const hid = globalThis.navigator && navigator.hid;
@@ -238,13 +239,14 @@ export function createJoyConRacket({ onEvent, isServing = () => false, onState =
     });
     if (u === racket && u.aim.pose.ready) {
       stats.aim = u.aim.pose;
-      onEvent({ type: 'aim', id: 'joycon', t: now, axis: vec(u.aim.pose.axis), normal: vec(u.aim.pose.normal) });
+      onEvent({ type: 'aim', id: 'joycon', t: now, axis: vec(u.aim.pose.axis), normal: vec(u.aim.pose.normal), roll: u.aim.pose.roll });
     }
     const b = parseButtons(e.data);
     if (b.action && !u.buttons.action) onEvent({ type: 'tap', t: now, x: 0, y: 0, id: 'joycon' });
     if (b.pause && !u.buttons.pause) onEvent({ type: 'pause', t: now });
     if (b.stick && !u.buttons.stick) {
       u.aim.recenter();
+      onEvent({ type: 'recenter', id: 'joycon', t: now });
       rumbleOn(u, 0.25, 50);
     }
     u.buttons = b;

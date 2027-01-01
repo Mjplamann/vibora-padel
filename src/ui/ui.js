@@ -1821,7 +1821,7 @@ export function createUI(root, handlers = {}) {
           <ol class="help-steps">
             <li><b>1</b><span>Connect the Mac to the TV with HDMI. Mirror the display, set the TV to <em>Game mode</em> to cut lag.</span></li>
             <li><b>2</b><span>Put the camera on top of the TV, centred, at roughly chest height or tilted slightly down.</span></li>
-            <li><b>3</b><span>Stand 1.3–2.2 m back (close: head, shoulders and arms in view; camera at chest height) or 2.2–3.5 m (head to ankles). Light on you, not behind you. Clear a 2 × 1.5 m area.</span></li>
+            <li><b>3</b><span>Stand 1.3–2.2 m back (close: head, shoulders and arms in view; camera at chest height) or 2.2–3.5 m (head to ankles). Held next to the Mac by a cable: 0.6–1.3 m works with head and shoulders in view. Light on you, not behind you. Clear a 2 × 1.5 m area.</span></li>
             <li><b>4</b><span>Install it as an app (see <em>Use it like an app</em>) or open it in Chrome / Safari; full screen with F (or ⌃⌘F); allow camera access.</span></li>
           </ol>
         </section>

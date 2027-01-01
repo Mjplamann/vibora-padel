@@ -231,6 +231,7 @@ test('joy-con racket: the stick is followed all the time, its swing aims, its th
     a = of('aim').at(-1);
     assert.ok(Math.abs(a.axis.x) < 0.1 && a.axis.z < -0.9, `re-centred (${a.axis.x.toFixed(2)})`);
     assert.equal(of('tap').length, 0, 'and it did not serve');
+    assert.equal(of('recenter').length, 1, 'the game is told (where the player stands re-centres too)');
 
     // A second Joy-Con (chosen in the browser's list) moves the player; it does not take the racket over.
     assert.equal(await joy.connect(), true);

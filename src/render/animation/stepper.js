@@ -24,6 +24,15 @@ export const STEP = Object.freeze({
   liftWalk: 0.06, liftRun: 0.12, liftShuffle: 0.035, // m
   hopTime: 0.26, hopLift: 0.045, // split-step
   minSep: 0.16, // m: feet never closer than this sideways (no crossing in a shuffle)
+  // Round 10 (legs seen stretching metres behind a sprinting player): a foot stays within reach of
+  // the body. A planted foot the body has left `leash` m behind steps at once (a run has a flight
+  // phase); a foot lands at most `ahead` m in front of where the body will be; no foot is ever
+  // further than `reach` m from the body (it is dragged: a slide shows less than a stretched leg);
+  // a body that jumps `teleport` m in one update (a new point, a side switch) takes its feet along.
+  leash: 0.6,
+  ahead: 0.45,
+  reach: 0.74,
+  teleport: 1.0,
 });
 
 function makeFoot(side) {
@@ -44,6 +53,7 @@ export function createStepper() {
   const state = { feet, airborne: 0, hopY: 0, stepping: 0, lastStepSide: 'L', stepCount: 0, bob: 0, sway: 0, stride: 0 };
   let hopT = -1;
   let speedS = 0;
+  let lastX = null, lastZ = null;
 
   function home(f, inp, ahead, out) {
     const off = inp.stance[f.side];
@@ -65,6 +75,7 @@ export function createStepper() {
     hopT = -1;
     state.airborne = 0;
     state.hopY = 0;
+    lastX = x; lastZ = z;
   }
 
   function lift(f, inp, dur, liftH, hop = false) {
@@ -81,6 +92,12 @@ export function createStepper() {
 
   function update(dt, inp) {
     const speed = Math.hypot(inp.vx, inp.vz);
+    // The body was put somewhere else (not run there): the feet go with it.
+    if (lastX !== null) {
+      const moved = Math.hypot(inp.x - lastX, inp.z - lastZ);
+      if (moved > STEP.teleport && moved > 3 * (speed * dt + 0.1)) reset(inp.x, inp.z, inp.yaw, inp.stance);
+    }
+    lastX = inp.x; lastZ = inp.z;
     speedS += (speed - speedS) * (1 - Math.exp(-8 * dt));
     const fx = Math.sin(inp.yaw), fz = Math.cos(inp.yaw);
     const rx = -fz, rz = fx;
@@ -109,7 +126,10 @@ export function createStepper() {
       if (f.planted) continue;
       f.u = Math.min(1, f.u + dt / f.dur);
       const remain = (1 - f.u) * f.dur;
-      home(f, inp, f.hop ? 0 : remain + (lateral && !running ? 0.06 : STEP.lead * clamp(speed / 2, 0.3, 1)), H);
+      // Landing spot: where the body will be when the foot lands, and a little ahead of that
+      // (never more than STEP.ahead m: at a sprint the lead time alone would be over a metre).
+      const leadS = lateral && !running ? 0.06 : STEP.lead * clamp(speed / 2, 0.3, 1);
+      home(f, inp, f.hop ? 0 : remain + Math.min(leadS, STEP.ahead / Math.max(speed, 1e-3)), H);
       if (f.hop) {
         // Split-step lands a few cm wider (toes out), wherever the body is.
         const sgn = f.side === 'R' ? 1 : -1;
@@ -129,9 +149,11 @@ export function createStepper() {
       // Limit the stride.
       const dx = f.tx - f.sx, dz = f.tz - f.sz;
       const d = Math.hypot(dx, dz);
-      if (d > STEP.maxStride) {
-        f.tx = f.sx + (dx / d) * STEP.maxStride;
-        f.tz = f.sz + (dz / d) * STEP.maxStride;
+      // A step covers the ground the body covers meanwhile: the faster the run, the longer the step.
+      const maxStride = Math.max(STEP.maxStride, STEP.leash + STEP.ahead + speed * f.dur);
+      if (d > maxStride) {
+        f.tx = f.sx + (dx / d) * maxStride;
+        f.tz = f.sz + (dz / d) * maxStride;
       }
       const e = smooth(f.u);
       f.x = f.sx + (f.tx - f.sx) * e;
@@ -190,6 +212,19 @@ export function createStepper() {
         const lh = running ? STEP.liftRun : lateral ? STEP.liftShuffle : STEP.liftWalk * clamp(0.5 + speed / 2, 0.5, 1);
         lift(best, inp, dur, lh);
       }
+      // Left behind: a planted foot the body has outrun steps now, whatever the other foot is doing.
+      for (const f of BOTH) {
+        if (!f.planted || Math.hypot(f.x - inp.x, f.z - inp.z) <= STEP.leash) continue;
+        lift(f, inp, clamp(0.2 - 0.012 * speed, 0.12, 0.2), running ? STEP.liftRun : STEP.liftWalk);
+      }
+    }
+    // No foot further from the body than a leg can reach.
+    for (const f of BOTH) {
+      const ox = f.x - inp.x, oz = f.z - inp.z, far = Math.hypot(ox, oz);
+      if (far <= STEP.reach) continue;
+      const k = STEP.reach / far, nx = inp.x + ox * k, nz = inp.z + oz * k;
+      if (!f.planted) { f.sx += nx - f.x; f.sz += nz - f.z; }
+      f.x = nx; f.z = nz;
     }
     // Shuffles: the trailing foot never crosses the leading one.
     if (lateral && !running) {
