@@ -66,6 +66,10 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Joy-Con racket.** On the same `?pad=1` page (or `?joycon=1`), in Chrome or Edge, click
+  *Connect a Joy-Con*: a Switch Joy-Con paired to the Mac over Bluetooth is the racket. Its
+  gyroscope gives the swing, any button serves, plus or minus pauses, and it rumbles when you meet
+  the ball. The grip does not matter: the handle and "up" are worked out from the swing itself.
 - **Phone racket.** Open the game on the Mac with `?pad=1`, scan the QR code with your phone and
   swing the phone like a racket: its gyroscope gives the swing's moment, power, lift and aim, and
   the phone buzzes when you meet the ball (Android vibrates; iPhone gets a speaker thump and, where

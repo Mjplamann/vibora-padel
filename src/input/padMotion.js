@@ -92,7 +92,8 @@ export function headDirection(w, m, fwd) {
 
 /**
  * Swing detector. push() a sample per devicemotion event; it returns a swing when one ends.
- * sample: { t (ms), rx, ry, rz (deg/s, device x / y / z), m?: orientation matrix at that time }
+ * sample: { t (ms), rx, ry, rz (deg/s, device x / y / z), m?: orientation matrix at that time,
+ *           dir?: { upness, dirX } already worked out for this sample }
  * swing:  { tPeak (ms), peak (deg/s), effort, upness, dirX, ms (duration) }
  */
 export function createSwingDetector(opts = {}) {
@@ -112,7 +113,7 @@ export function createSwingDetector(opts = {}) {
       if (!s || !Number.isFinite(s.t)) return null;
       const rate = Math.hypot(s.rx || 0, s.ry || 0, s.rz || 0);
       if (!sw) {
-        if (rate >= P.onRate && s.t >= quietUntil) sw = { t0: s.t, peak: rate, tPeak: s.t, w: { rx: s.rx || 0, ry: s.ry || 0, rz: s.rz || 0 }, m: s.m || null };
+        if (rate >= P.onRate && s.t >= quietUntil) sw = { t0: s.t, peak: rate, tPeak: s.t, w: { rx: s.rx || 0, ry: s.ry || 0, rz: s.rz || 0 }, m: s.m || null, dir: s.dir || null };
         return null;
       }
       if (rate > sw.peak) {
@@ -120,6 +121,7 @@ export function createSwingDetector(opts = {}) {
         sw.tPeak = s.t;
         sw.w = { rx: s.rx || 0, ry: s.ry || 0, rz: s.rz || 0 };
         sw.m = s.m || sw.m;
+        sw.dir = s.dir || sw.dir;
       }
       const over = rate < sw.peak * P.offRatio || s.t - sw.t0 > P.maxMs;
       if (!over) return null;
@@ -127,7 +129,8 @@ export function createSwingDetector(opts = {}) {
       sw = null;
       quietUntil = s.t + P.refractoryMs;
       if (done.peak < P.minPeak) return null;
-      const d = headDirection(done.w, done.m, fwd);
+      // A source that works out the head's direction itself (input/joycon.js) passes it as sample.dir.
+      const d = done.dir || headDirection(done.w, done.m, fwd);
       return { tPeak: done.tPeak, peak: done.peak, effort: effortOfRate(done.peak), upness: d.upness, dirX: d.dirX, ms: s.t - done.t0 };
     },
     reset() {

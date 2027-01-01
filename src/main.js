@@ -32,7 +32,7 @@ import { initPwa } from './app/pwa.js';
 import { buildDiagnostics, browserEnv } from './app/diagnostics.js';
 import { installGlasses } from './xr/boot.js';
 // Swipe mode for phones and tablets (iPhone first): touch input, chase camera, mobile render tier.
-import { createMobile, savePrefs } from './app/mobile.js';
+import { createMobile, savePrefs, isRacketSearch } from './app/mobile.js';
 import { QUALITY } from './render/scene.js';
 // Round 4: career, arcade, progression, achievements.
 import { createProgress, xpForSession, levelOf, rankTitle, RACKETS, OUTFITS, racketById, outfitById, unlockText } from './game/progression.js';
@@ -112,14 +112,24 @@ const mobile = createMobile({ storage, QUALITY });
 if (mobile.input === 'touch' && inputMode === 'camera') inputMode = 'touch';
 // Phone racket (?pad=1): the phone pairs by QR code and its swings drive the swipe controller.
 let pad = null;
-if (new URLSearchParams(location.search).get('pad') === '1') {
-  import('./app/padHost.js').then(({ createPadHost }) => {
-    pad = createPadHost({
-      onEvent: (e) => mobile.inject(e),
-      isServing: () => !!(game && game.world && game.world.timing && game.world.timing.plan && game.world.timing.plan.serve),
-    });
+let joycon = null;
+if (isRacketSearch(new URLSearchParams(location.search))) {
+  const onEvent = (e) => mobile.inject(e);
+  const isServing = () => !!(game && game.world && game.world.timing && game.world.timing.plan && game.world.timing.plan.serve);
+  Promise.all([import('./app/padHost.js'), import('./input/joycon.js')]).then(([{ createPadHost }, { createJoyConRacket }]) => {
+    pad = createPadHost({ onEvent, isServing });
     pad.start();
-  }).catch((err) => console.warn('[vibora] phone racket unavailable', err));
+    // Joy-Con racket (input/joycon.js): Chrome and Edge only (WebHID).
+    joycon = createJoyConRacket({
+      onEvent, isServing,
+      onState: (st) => pad.racket(!!st.connected, st.connected ? 'JOY-CON RACKET: CONNECTED' : 'RACKET: NOT PAIRED',
+        st.connected ? 'Joy-Con connected. Swing it like a racket; any button serves.' : st.error ? 'The Joy-Con did not answer. Pair it in Bluetooth settings, then try again.' : 'Joy-Con disconnected. Press a button on it, or connect again.'),
+    });
+    if (joycon.supported) {
+      pad.addButton('CONNECT A JOY-CON', 'Pair it in the Mac\'s Bluetooth settings first (hold the small round button on its rail).', () => joycon.connect());
+      joycon.reconnect();
+    } else pad.addButton('JOY-CON NEEDS CHROME', 'Open this page in Chrome or Edge to use a Joy-Con.', () => {}).disabled = true;
+  }).catch((err) => console.warn('[vibora] racket unavailable', err));
 }
 let game = null;
 let unbindGame = null;
@@ -332,7 +342,11 @@ function startGame(spec, { attract = false } = {}) {
     arcade: spec.kind === 'challenge',
     hitStop: attract ? null : hitStop,
     nowMs: () => performance.now(),
-    pad: attract ? null : { hit: (p) => pad && pad.hit(p), miss: () => pad && pad.miss(), point: (won) => pad && pad.point(won) },
+    pad: attract ? null : {
+      hit: (p) => { if (pad) pad.hit(p); if (joycon) joycon.hit(p); },
+      miss: () => { if (pad) pad.miss(); if (joycon) joycon.miss(); },
+      point: (won) => { if (pad) pad.point(won); if (joycon) joycon.point(won); },
+    },
   };
   // Swipe mode: wiring sees the behind (chase) view as a play view (approach circle, ghost, timing tick).
   if (input === 'touch') wctx.stage = mobile.playStage(stage);
@@ -1581,6 +1595,8 @@ const vibora = {
   get hitStop() { return hitStop; },
   /** Phone racket host (app/padHost.js) or null: { code, url, stats }. */
   get pad() { return pad; },
+  /** Joy-Con racket (input/joycon.js) or null: { stats, connected }. */
+  get joycon() { return joycon; },
   get glasses() { return xrBoot ? xrBoot.diagnostics() : null; },
   /** The glasses integration (src/xr/boot.js installGlasses) or null. */
   get xr() { return xrBoot; },

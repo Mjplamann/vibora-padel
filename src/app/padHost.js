@@ -35,6 +35,10 @@ const CSS = `
 .vpad-code{font:900 34px/1 ui-monospace,Menlo,monospace;letter-spacing:.28em;color:#d9f03a;margin:6px 0 2px}
 .vpad-url{font:500 12px/1.3 ui-monospace,Menlo,monospace;color:#6f7d94;word-break:break-all}
 .vpad-card button{margin-top:14px;font:inherit;font-weight:800;letter-spacing:.06em;border:1px solid #26344d;background:#162134;color:#eef1f4;border-radius:10px;padding:10px 16px;cursor:pointer}
+.vpad-alt{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.vpad-alt:empty{display:none}
+.vpad-alt button{margin-top:0;background:#d9f03a;color:#0a0f18;border-color:#d9f03a}
+.vpad-alt small{color:#6f7d94;font-size:12px;line-height:1.35}
 .vpad-pill{position:fixed;left:14px;bottom:14px;z-index:89;font:700 12px/1 inherit;letter-spacing:.08em;color:#0a0f18;background:#d9f03a;border:0;border-radius:999px;padding:8px 12px;cursor:pointer;opacity:.92}
 .vpad-pill.off{background:#26344d;color:#cfd7e3}
 `;
@@ -66,11 +70,11 @@ export function createPadHost({ onEvent, isServing = () => false, describe = des
   document.head.appendChild(style);
   const el = document.createElement('div');
   el.className = 'vpad';
-  el.innerHTML = `<div class="vpad-card"><h2>PHONE RACKET</h2><p class="vpad-status">Scan with your phone's camera to use it as the racket.</p><div class="vpad-qr"></div><div class="vpad-code">${code}</div><div class="vpad-url">${url}</div><button type="button">PLAY WITHOUT THE PHONE</button></div>`;
+  el.innerHTML = `<div class="vpad-card"><h2>PICK YOUR RACKET</h2><p class="vpad-status">Scan with your phone's camera to swing the phone, or connect a Joy-Con.</p><div class="vpad-qr"></div><div class="vpad-code">${code}</div><div class="vpad-url">${url}</div><div class="vpad-alt"></div><button type="button" class="vpad-skip">PLAY WITHOUT A RACKET</button></div>`;
   const pill = document.createElement('button');
   pill.type = 'button';
   pill.className = 'vpad-pill off';
-  pill.textContent = 'PHONE RACKET: NOT PAIRED';
+  pill.textContent = 'RACKET: NOT PAIRED';
   document.body.append(el, pill);
   const statusEl = el.querySelector('.vpad-status');
   const setStatus = (t) => { statusEl.textContent = t; };
@@ -80,7 +84,7 @@ export function createPadHost({ onEvent, isServing = () => false, describe = des
     qr.make();
     el.querySelector('.vpad-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   } catch { el.querySelector('.vpad-qr').textContent = code; }
-  el.querySelector('button').addEventListener('click', () => { el.hidden = true; });
+  el.querySelector('.vpad-skip').addEventListener('click', () => { el.hidden = true; });
   pill.addEventListener('click', () => { el.hidden = !el.hidden; });
   // Keep the keyboard for the game: the card is only buttons.
   el.addEventListener('keydown', (e) => e.stopPropagation());
@@ -131,7 +135,7 @@ export function createPadHost({ onEvent, isServing = () => false, describe = des
       stats.connected = false;
       clearInterval(pingTimer);
       pill.classList.add('off');
-      pill.textContent = 'PHONE RACKET: NOT PAIRED';
+      pill.textContent = 'RACKET: NOT PAIRED';
       setStatus('Phone disconnected. Scan again to pair.');
       el.hidden = false;
     });
@@ -140,6 +144,26 @@ export function createPadHost({ onEvent, isServing = () => false, describe = des
   return {
     code, url, stats,
     get connected() { return stats.connected; },
+    /** Another racket (input/joycon.js) shares the card: a button with a line of help under it. */
+    addButton(label, help, onClick) {
+      const alt = el.querySelector('.vpad-alt');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      alt.append(b);
+      if (help) { const h = document.createElement('small'); h.textContent = help; alt.append(h); }
+      return b;
+    },
+    status: setStatus,
+    /** Another racket paired (true) or left (false): the pill and the card follow. */
+    racket(on, label, message) {
+      pill.classList.toggle('off', !on);
+      pill.textContent = label;
+      if (message) setStatus(message);
+      if (on) setTimeout(() => { el.hidden = true; }, 900);
+      else if (!stats.connected) el.hidden = false;
+    },
     async start() {
       try {
         await loadScript(new URL('vendor/peerjs/peerjs.min.js', location.href).href);

@@ -63,6 +63,11 @@ export function detectDevice({ nav = globalThis.navigator, win = globalThis.wind
   };
 }
 
+/** ?pad=1 or ?joycon=1: the game is played with a swung racket (a phone or a Joy-Con). */
+export function isRacketSearch(q) {
+  return q.get('pad') === '1' || q.get('joycon') === '1';
+}
+
 /**
  * The input to boot with: 'touch' (swipe mode), 'camera', 'fallback' (mouse), or null (no opinion:
  * the app's own default). URL first (?input=swipe|camera|mouse, ?swipe=1, ?fallback=1 and
@@ -71,7 +76,7 @@ export function detectDevice({ nav = globalThis.navigator, win = globalThis.wind
 export function decideInput({ search = '', device = {}, prefs = MOBILE_DEFAULTS } = {}) {
   const q = new URLSearchParams(search);
   if (q.has('autopilot') && q.get('autopilot') !== '0') return null;
-  if (q.get('pad') === '1') return 'touch'; // the phone racket drives the swipe controller (app/padHost.js)
+  if (isRacketSearch(q)) return 'touch'; // a phone or Joy-Con racket drives the swipe controller (app/padHost.js)
   const inp = q.get('input');
   if (inp === 'swipe' || inp === 'touch' || q.get('swipe') === '1') return 'touch';
   if (inp === 'camera') return 'camera';
@@ -154,7 +159,7 @@ export function createMobile({ search = globalThis.location ? location.search : 
   if (q.get('tutorial') === '1') prefs.tutorialDone = false;
   // The mobile tier on phones and tablets (any input), unless ?quality= chooses.
   // The phone racket (?pad=1) plays on the computer's screen: its own quality tier and no swipe tutorial.
-  const padMode = q.get('pad') === '1' && !device.touchPrimary;
+  const padMode = isRacketSearch(q) && !device.touchPrimary;
   if (padMode) prefs.tutorialDone = true;
   const quality = !q.get('quality') && (device.touchPrimary || (swipe && !padMode)) && QUALITY ? mobileTier(QUALITY) : null;
 
