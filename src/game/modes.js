@@ -5,6 +5,7 @@
 // Pure module.
 
 import { v3 } from '../util/vec3.js';
+import { realNote } from './realSwing.js';
 import { createRng } from '../util/math.js';
 import { PLAYER } from '../config.js';
 import { createReferee, OUTCOME_LABELS } from '../rules/referee.js';
@@ -62,7 +63,12 @@ function lastShotHud(shot, notes = []) {
     timing: shot.timing,
     spacing: shot.spacing,
     // Spacing coaching of a timing hit (game/swingAssist.js spacingNote, QA r5) leads the notes.
-    notes: shot.timingHit && shot.timingHit.spacingText ? [shot.timingHit.spacingText, ...(notes || [])] : notes,
+    // With a measured racket (game/realSwing.js) what the racket did leads: it is what the ball answered to.
+    notes: [
+      ...(shot.timingHit && shot.timingHit.real ? [realNote(shot.timingHit.real)] : []),
+      ...(shot.timingHit && shot.timingHit.spacingText ? [shot.timingHit.spacingText] : []),
+      ...(notes || []),
+    ].filter(Boolean),
   };
 }
 

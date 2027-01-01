@@ -156,7 +156,7 @@ function rotateAbout(v, axis, ang) {
 /**
  * The stick read as a racket, in court axes.
  * @param {{ flipUp?: boolean, flipSide?: boolean }} [o] mirrors for a stick that reports the other way
- * @returns {{ update(a, w, dt): { upness: number, dirX: number }, pose: { axis: number[], normal: number[], ready: boolean },
+ * @returns {{ update(a, w, dt): { upness: number, dirX: number, head?: number[], rate?: number, axis?: number[], normal?: number[] }, pose: { axis: number[], normal: number[], ready: boolean },
  *   recenter(), setHeadSign(s), headSign: number, reset() }}
  */
 export function createRacketAim({ flipUp = false, flipSide = false } = {}) {
@@ -208,7 +208,9 @@ export function createRacketAim({ flipUp = false, flipSide = false } = {}) {
       const v = cross(court(ori.rotate(ori.rate)), axis), vs = hyp(v);
       if (vs < 1e-6) return none;
       const m = mirror([v[0] / vs, v[1] / vs, v[2] / vs]);
-      return { upness: clamp(m[1], -1, 1), dirX: steer(m[0]) };
+      // For real swing physics (game/realSwing.js): the head's direction of travel, how fast the
+      // racket turns about the hand (deg/s, the twist about its own axis left out), and the racket.
+      return { upness: clamp(m[1], -1, 1), dirX: steer(m[0]), head: m, rate: vs, axis: pose.axis, normal: pose.normal };
     },
     reset() { ori.reset(); yaw0 = null; roll0 = null; pose.ready = false; },
   };

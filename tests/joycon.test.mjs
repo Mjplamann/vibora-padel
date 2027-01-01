@@ -217,6 +217,8 @@ test('joy-con racket: the stick is followed all the time, its swing aims, its th
     const sw = of('swing');
     assert.equal(sw.length, 1);
     assert.ok(sw[0].effort > 0.5 && sw[0].pad === true);
+    // The measured racket goes with it, for the strike (game/realSwing.js).
+    assert.ok(sw[0].real && sw[0].real.rate > 700 && sw[0].real.head[2] < -0.5 && sw[0].real.normal.length === 3 && sw[0].real.axis.length === 3, JSON.stringify(sw[0].real));
     assert.ok(sw[0].aimX < -0.2 && Math.abs(sw[0].upness) < 0.2, `pulled across: the ball goes left (${sw[0].aimX})`);
     const rumbles = () => R.sent.filter((x) => x[0] === 0x10).length;
     const r0 = rumbles();

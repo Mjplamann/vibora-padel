@@ -66,6 +66,17 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Real swing physics (Joy-Con).** With a Joy-Con as the racket the ball now leaves the
+  strings by the swing, not by a preset shot: the racket head's speed (how fast the stick
+  turns), its path and the way the face points go through the racket impact model, so a faster
+  swing is a faster and flatter ball, a slow one arcs, swinging earlier or later than you
+  usually do sends it across or down the line, an opener face lifts it, brushing up rolls
+  topspin on and cutting under it slices. A stick has no court to aim at, so each swing is
+  read against your own usual swing on that side, which is calibrated as a sound stroke that
+  lands in. Rookie brings every ball back into the court, Club most of the way, Pro hardly at
+  all. The shot card says what the racket did ("Racket 52 km/h · turned left 14° · face open
+  6°"). `&real=0..1` sets how much of the ball is the swing's own. Swipe and phone play are
+  unchanged.
 - **Glasses, the Mac's camera and a Joy-Con together.** On the racket page (`?joycon=1`) click
   *Move by where I stand (camera)*: the camera follows your head and shoulders and a step left,
   right, forward or back moves you, while the Joy-Con stays the racket. Because the racket is no

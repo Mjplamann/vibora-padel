@@ -167,13 +167,15 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
     // Joy-Con racket (input/joycon.js): Chrome and Edge only (WebHID).
     // ?jcup=-1 / ?jcside=-1: a stick whose up / down or left / right shows reversed.
     const rq = new URLSearchParams(location.search);
+    // ?real=0..1: how much of the ball is the measured swing's own (game/realSwing.js); default: by assist level.
+    if (rq.has('real') && Number.isFinite(parseFloat(rq.get('real')))) mobile.controller.realBlend = 1 - parseFloat(rq.get('real'));
     joycon = createJoyConRacket({
       onEvent, isServing, flipUp: rq.get('jcup') === '-1', flipSide: rq.get('jcside') === '-1',
       onState: (st) => pad.racket(!!st.connected, st.connected ? (st.sticks > 1 ? 'JOY-CONS: RACKET + MOVE' : 'JOY-CON RACKET: CONNECTED') : 'RACKET: NOT PAIRED',
         st.connected
           ? (st.sticks > 1
             ? 'Two Joy-Cons: swing one, move with the other\'s thumb stick.'
-            : 'Joy-Con connected. The arm on screen follows yours. Thumb stick moves you; press it in while pointing at the screen to re-centre; any button serves.')
+            : 'Joy-Con connected. The ball leaves the strings by your swing: swing faster for pace, earlier or later for direction, twist the face open to lift it, brush up for topspin. Thumb stick moves you; press it in to re-centre; any button serves.')
           : st.error ? 'The Joy-Con did not answer. Pair it in Bluetooth settings, then try again.' : 'Joy-Con disconnected. Press a button on it, or connect again.'),
     });
     if (joycon.supported) {

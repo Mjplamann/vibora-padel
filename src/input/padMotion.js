@@ -131,7 +131,9 @@ export function createSwingDetector(opts = {}) {
       if (done.peak < P.minPeak) return null;
       // A source that works out the head's direction itself (input/joycon.js) passes it as sample.dir.
       const d = done.dir || headDirection(done.w, done.m, fwd);
-      return { tPeak: done.tPeak, peak: done.peak, effort: effortOfRate(done.peak), upness: d.upness, dirX: d.dirX, ms: s.t - done.t0 };
+      // A source that measures the racket itself (head travel, turning rate, axis, face) passes it on as `real`.
+      const real = d.head && d.normal && d.axis && d.rate > 0 ? { head: d.head, rate: d.rate, axis: d.axis, normal: d.normal } : null;
+      return { tPeak: done.tPeak, peak: done.peak, effort: effortOfRate(done.peak), upness: d.upness, dirX: d.dirX, ms: s.t - done.t0, real };
     },
     reset() {
       sw = null;
@@ -162,5 +164,8 @@ export function swingEvent(sw, tSwing, describe) {
     effort, speed: 1 + 3 * effort, length: shape.length, dir, curve: 0,
     aimX: d.aimX, upness: d.upness, curved: d.curved, lob: d.lob, path: d.path, hint: d.hint,
     x: 0, y: 0, pad: true,
+    // The measured racket at the swing's peak (court axes), when the source has one: the ball then
+    // leaves the strings by it (game/realSwing.js).
+    real: sw.real || null,
   };
 }

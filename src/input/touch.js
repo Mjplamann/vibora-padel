@@ -86,6 +86,21 @@ export const TOUCH = Object.freeze({
   liveMax: 18,
   liveStale: 350,
   liveEase: 0.18,
+  /**
+   * Real swing physics (game/realSwing.js): a swing is read against the player's usual one on
+   * that side, which moves this share of the way to each new swing (a one-off change plays in
+   * full; a new habit is the usual swing after about ten).
+   */
+  realHabitRate: 0.12,
+  /**
+   * The heading of a swing has no fixed reference (a stick does not know where the net is), so
+   * the usual heading is whatever the player's is. Up and down do (gravity): the usual face may
+   * sit at most realFaceMax rad open or closed and the usual path between realPathMin and
+   * realPathMax rad, so a face opened wide or a steep lift is never taken for the player's normal.
+   */
+  realFaceMax: 0.15,
+  realPathMin: 0,
+  realPathMax: 0.35,
   /** The stick's twist turns the string face by at most liveRoll rad, at liveRollGain of its own turn. */
   liveRoll: 0.8,
   liveRollGain: 0.7,
@@ -439,6 +454,10 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   const liveElbow = new Vec3(0.2, -0.95, -0.1), liveFace = new Vec3(-1, 0, 0);
   let liveArmInit = false;
   const liveOut = { pose: null, weight: 0 };
+  // Real swing physics: the player's usual swing per side (face heading and tilt, path, path against face).
+  const mkHabit = () => ({ az: 0, el: 0, path: 0, skew: 0, n: 0 });
+  const habit = { fh: mkHabit(), bh: mkHabit(), oh: mkHabit() };
+  let realBlend = null;
   const nowMs = () => (globalThis.performance ? performance.now() : Date.now());
   let disp = null; // the shown swing: { s0, sw, stroke, cp, prep, from: Vec3, offset: Vec3 }
   let worldRef = null;
@@ -672,6 +691,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     }
     const intent = shotIntent(ev, { family: fam, serve: !!(P && P.serve) });
     const speed = swingSpeed(intent.effort, fam);
+    setReal(world, ev, fam, cPeak);
     const group = groupOf(fam);
     const typ = typicalSwing(fam, dom());
     const d = dirOf(typ.az + intent.azDev, intent.pathDeg, new Vec3());
@@ -736,6 +756,53 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     // Whoosh + workout count (audio engine, game.js): the shown racket's peak, now.
     emitView(world, 'player:swing', { t: world.time, phase: 'peak', speed, pos: new Vec3(pl.pos.x + contact.x, contact.y, pl.pos.z + contact.z) });
     return sw;
+  }
+
+  /**
+   * The measured racket of this swing (ev.real: a Joy-Con), for the strike (game/realSwing.js):
+   * world.timing.real = { cPeak, rate, dAz, dEl, dPath, dSkew, blend }: how fast the racket turned
+   * and how this swing differs from the player's usual one on this side (the face's heading and
+   * tilt, the path's steepness, the path's heading against the face's). The usual swing is
+   * learned here, swing by swing.
+   */
+  function setReal(world, ev, fam, cPeak) {
+    if (!world.timing) return;
+    const r = ev && ev.real;
+    const arr = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+    if (!r || !arr(r.head) || !arr(r.normal) || !(r.rate > 0) || !(r.head[2] < 0)) {
+      world.timing.real = null;
+      return;
+    }
+    const side = fam === 'oh' || fam === 'sm' ? 'oh' : fam === 'bh' || fam === 'vbh' ? 'bh' : 'fh';
+    // The face, read on the side that looks at the net.
+    const sg = r.normal[2] > 0 ? -1 : 1;
+    const nx = sg * r.normal[0], ny = sg * r.normal[1], nz = sg * r.normal[2];
+    const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const m = {
+      az: Math.atan2(nx, -nz), el: Math.atan2(ny, Math.hypot(nx, nz)),
+      path: Math.atan2(r.head[1], Math.hypot(r.head[0], r.head[2])),
+      skew: wrapA(Math.atan2(r.head[0], -r.head[2]) - Math.atan2(nx, -nz)),
+    };
+    const H = habit[side];
+    const bound = () => {
+      H.el = clamp(H.el, -TOUCH.realFaceMax, TOUCH.realFaceMax);
+      H.path = clamp(H.path, TOUCH.realPathMin, TOUCH.realPathMax);
+    };
+    if (!H.n) {
+      Object.assign(H, m);
+      bound();
+    }
+    world.timing.real = {
+      cPeak, rate: r.rate, blend: realBlend, side,
+      dAz: wrapA(m.az - H.az), dEl: m.el - H.el, dPath: m.path - H.path, dSkew: wrapA(m.skew - H.skew),
+    };
+    const k = TOUCH.realHabitRate;
+    H.az += k * wrapA(m.az - H.az);
+    H.el += k * (m.el - H.el);
+    H.path += k * (m.path - H.path);
+    H.skew += k * wrapA(m.skew - H.skew);
+    bound();
+    H.n++;
   }
 
   function strokeFor(P, intent) {
@@ -1052,6 +1119,14 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       live.roll = Number.isFinite(e.roll) ? e.roll : 0;
       live.at = nowMs();
     },
+    /**
+     * Real swing physics: the share of the safe, target-bound shot blended into a measured swing
+     * (0 = the swing alone, 1 = the safe shot), or null for the assist level's own (game/realSwing.js REAL.blend).
+     */
+    set realBlend(v) { realBlend = Number.isFinite(v) ? clamp(v, 0, 1) : null; },
+    get realBlend() { return realBlend; },
+    /** The learned usual swing per side: { az, el, path, skew (rad), n (swings) }. */
+    get realHabit() { return habit; },
     /** stage.syncWorld({ selfRacket }): the shown racket for the avatar's hand and how much of it (0..1), or null. */
     get liveRacket() {
       if (live.w <= 0 || !worldRef) return null;

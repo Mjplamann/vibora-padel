@@ -31,10 +31,11 @@ import { Vec3, v3 } from '../util/vec3.js';
 import { clamp, smoothstep, lerp, angleDiff, createRng } from '../util/math.js';
 import { BALL, RACKET, PLAYER, ASSIST, DEFAULT_ASSIST, COURT, netHeightAt } from '../config.js';
 import { interceptCandidates, solveShot } from '../physics/predict.js';
-import { spinFromComponents, racketProfile } from '../physics/racket.js';
+import { spinFromComponents, spinComponents, racketProfile } from '../physics/racket.js';
 import { playableCandidates, pickGlassContact, stanceBounds } from './intercept.js';
 import { pickIntercept, contactFamily, idealStance, TIMING_CONTACT_OFFSETS } from './human.js';
 import { createTimingProfile, effortKind } from './timingProfile.js';
+import { REAL, calibratedStrike, boundStrike, blendStrike, realBlendOf, courtFit, courtSenseOf, landingOf, naturalLoft } from './realSwing.js';
 import {
   applyPlayerHit, applySpeculativeHit, revertSpeculative, emit, emitView, predictFlight, currentStroke,
 } from './world.js';
@@ -876,6 +877,7 @@ export function timingAnalysis(world, ball, contact, t, extra, ctx, isServe) {
   const dom = handed === 'left' ? -1 : 1;
   const C = ball.pos.clone();
   const vIn = ball.vel.clone();
+  const spinIn = ball.spin.clone();
   const speedIn = vIn.length();
   const pp = extra.playerPos || pl.pos;
   const contactU = v3(C.x - pp.x, C.y, pp.z - C.z);
@@ -931,7 +933,7 @@ export function timingAnalysis(world, ball, contact, t, extra, ctx, isServe) {
 
   // Pace: the stroke's range by effort, a little less for a poor contact, less again when held.
   const pr = TIMING.pace[type];
-  const kmh = lerp(pr[0], pr[1], u ** TIMING.paceGamma) * (0.85 + 0.15 * q) * (held ? TIMING.buffered.pace : 1) * rt.pace;
+  let kmh = lerp(pr[0], pr[1], u ** TIMING.paceGamma) * (0.85 + 0.15 * q) * (held ? TIMING.buffered.pace : 1) * rt.pace;
 
   // Spin (rpm) from the swing path, more of it from a faster swing.
   const f = clamp(path / TIMING.pathFull, -1, 1);
@@ -1059,6 +1061,39 @@ export function timingAnalysis(world, ball, contact, t, extra, ctx, isServe) {
   tx = target.x;
   tz = target.z;
   const vOut = res && Number.isFinite(res.vel.x) && res.vel.lengthSq() > 1 ? res.vel.clone() : dir.clone().normalize().scale(kmh / 3.6).add(v3(0, 2, 0));
+  // Real swing physics (game/realSwing.js): with a measured racket (a Joy-Con) the ball leaves the
+  // strings by the head's speed and path and the way the face points, blended toward the safe
+  // shot above by the assist level. Serves stay the tap's.
+  let realInfo = null;
+  const rs = world.timing && world.timing.real;
+  if (rs && !isServe && Math.abs(t - rs.cPeak) <= REAL.freshS) {
+    const assistKey = world.settings.assist || DEFAULT_ASSIST;
+    // An overhead's neutral stroke goes down along its own shot and carries that shot's spin (a
+    // bandeja's cut); a groundstroke's and a volley's is low to high with the natural face.
+    const oh = type === 'smash' || type === 'bandeja' || type === 'vibora';
+    const elSafe = Math.atan2(vOut.y, Math.hypot(vOut.x, vOut.z));
+    const phys = calibratedStrike({
+      pos: C, vIn, spinIn, rate: rs.rate, quality: q, k, aimAz: Math.atan2(vOut.x, -vOut.z),
+      dAz: rs.dAz, dEl: rs.dEl, dPath: rs.dPath, dSkew: rs.dSkew, judge: (v, sp) => landingOf(C, v, sp, world.court),
+      // A volley is a short block: a level, slightly downward path under a face a little more open.
+      ...(oh ? { faceEl: elSafe, pathEl: elSafe, spinRef: spin } : type === 'volley' ? { faceEl: naturalLoft(C.y, k) + REAL.volleyOpen, pathEl: REAL.volleyPath } : null),
+    });
+    if (phys && boundStrike(phys.vel, assistKey)) {
+      const w = realBlendOf(assistKey, rs.blend);
+      blendStrike(phys, vOut, spin, w, vOut, spin);
+      // Court sense: a ball that would miss the court is brought most of the way back into it.
+      const fit = courtFit(vOut, (v) => landingOf(C, v, spin, world.court), courtSenseOf(assistKey));
+      const sc = spinComponents(vOut, spin);
+      kmh = vOut.length() * 3.6;
+      top = sc.top;
+      side = sc.side;
+      realInfo = {
+        headKmh: phys.headSpeed * 3.6, blend: w, own: fit.first, fitSteps: fit.steps,
+        // This swing against the player's usual one (deg): heading (+ = later, to the right), face (+ = more open), path (+ = steeper up).
+        turnDeg: (rs.dAz * 180) / Math.PI, faceDeg: (rs.dEl * 180) / Math.PI, pathDeg: (rs.dPath * 180) / Math.PI,
+      };
+    }
+  }
   ball.vel.copy(vOut);
   ball.spin.copy(spin);
   ball.lastSurface = 'racket';
@@ -1101,7 +1136,7 @@ export function timingAnalysis(world, ball, contact, t, extra, ctx, isServe) {
       e, eRaw: Number.isFinite(tm.eRaw) ? tm.eRaw : e, bias: Number.isFinite(tm.bias) ? tm.bias : 0,
       early: tm.early, late: tm.late, speed: tm.speed, pathDeg: path, dist: Number.isFinite(tm.dist) ? tm.dist : null,
       quality: q, type, kmh, top, side, target: { x: tx, z: tz }, predicted: !!tm.predicted, tStar: tm.tStar, family: fam,
-      effort, buffered: held, volleyed: !!tm.volleyed,
+      effort, buffered: held, volleyed: !!tm.volleyed, real: realInfo,
       spacingText: coach ? coach.en : null, spacingTextEs: coach ? coach.es : null,
     },
     effort,
