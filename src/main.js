@@ -243,7 +243,7 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
     } else pad.addButton('JOY-CON NEEDS CHROME', 'Open this page in Chrome or Edge to use a Joy-Con.', () => {}).disabled = true;
     bodyBtn = pad.addButton('MOVE BY WHERE I STAND (CAMERA)', 'The camera follows your head and shoulders, so it works right next to the Mac. Step left, right, forward or back to move.', () => startBodyTracking());
     glassesBtn = pad.addButton('PLAY IN VITURE GLASSES', 'Plug the glasses into the Mac and drag this window onto them. You see the court through your own eyes and the view turns with your head (Chrome or Edge). The Joy-Con\'s thumb stick pressed in re-centres the view, the racket and where you stand.', () => startGlasses());
-    stereoBtn = pad.addButton('3D: OFF', 'Side-by-side 3D: switch the glasses to 3D first (hold their mode button until the picture doubles), then turn this on.', () => toggleStereo());
+    stereoBtn = pad.addButton('3D: OFF', 'Side-by-side 3D: put the glasses in their own 3D (side-by-side) mode first, then turn this on.', () => toggleStereo());
     stereoBtn.hidden = true;
     if (stereoBtn.nextElementSibling) stereoBtn.nextElementSibling.hidden = true;
     syncGlassesButtons();
