@@ -69,6 +69,15 @@ export const TOUCH = Object.freeze({
   stickOffset: 0.9,
   stickWalk: 3.0,
   stickRange: 3.0,
+  /**
+   * Live racket (a tracked stick, input/racketPose.js): the shown racket follows it with this
+   * stiffness (1/s) and speed cap (m/s); a reading older than liveStale (ms) no longer counts; the
+   * avatar's arm eases onto it in liveEase (s).
+   */
+  liveK: 30,
+  liveMax: 18,
+  liveStale: 350,
+  liveEase: 0.18,
 });
 
 /** World settings swipe mode keeps (applied every tick; app/game.js may also pass them as overrides). */
@@ -115,6 +124,33 @@ export function typicalSwing(fam, dom = 1) {
 export function dirOf(az, pathDeg, out = new Vec3()) {
   const p = (pathDeg * Math.PI) / 180;
   return out.set(Math.sin(az) * Math.cos(p), Math.sin(p), -Math.cos(az) * Math.cos(p));
+}
+
+/**
+ * Where the sweet spot is (body-relative, m) for a racket pointing along `a` (unit, court axes):
+ * a bent arm from the hitting shoulder. Level or low, the upper arm hangs and the forearm reaches;
+ * the higher the racket points, the more the whole arm lifts, up to a full overhead reach.
+ * @param {{x:number,y:number,z:number}} a
+ * @param {Vec3} shoulderPos body-relative hitting shoulder
+ * @param {number} k body scale (1 = 1.75 m)
+ * @param {number} dm +1 right-handed, -1 left-handed
+ */
+export function liveReach(a, shoulderPos, k, dm, out = new Vec3()) {
+  const raise = smoothstep(0.6, 1, a.y);
+  // Upper arm: hanging (a little out and forward), or lifted up and out.
+  let ux = lerp(dm * 0.2 + 0.35 * a.x, dm * 0.35, raise);
+  let uy = lerp(-0.8 + 0.35 * a.y, 0.55, raise);
+  let uz = lerp(-0.15 + 0.35 * a.z, -0.1, raise);
+  const un = Math.hypot(ux, uy, uz) || 1;
+  ux /= un; uy /= un; uz /= un;
+  // Forearm: along the racket, less the wrist's cock (the racket points above the forearm).
+  let fx = a.x, fy = a.y - 0.6 * (1 - raise), fz = a.z - 0.3 * (1 - raise);
+  const fn = Math.hypot(fx, fy, fz) || 1;
+  fx /= fn; fy /= fn; fz /= fn;
+  const U = 0.27 * k, F = 0.25 * k, R = RACKET.sweetSpotY;
+  out.set(shoulderPos.x + U * ux + F * fx + R * a.x, shoulderPos.y + U * uy + F * fy + R * a.y, shoulderPos.z + U * uz + F * fz + R * a.z);
+  out.y = Math.max(0.12, out.y);
+  return out;
 }
 
 /**
@@ -334,6 +370,11 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   let pendingTap = null;
   const stick = { x: 0, y: 0, active: false };
   const walk = { x: 0, z: 0 };
+  // A tracked racket (setLive): its direction and face in court axes, when it was read, and how
+  // far the avatar's arm has eased onto it.
+  const live = { axis: new Vec3(0, 0.6, -0.8), normal: new Vec3(0, 0.8, 0.6), at: -Infinity, on: false, w: 0 };
+  const liveOut = { pose: null, weight: 0 };
+  const nowMs = () => (globalThis.performance ? performance.now() : Date.now());
   let disp = null; // the shown swing: { s0, sw, stroke, cp, prep, from: Vec3, offset: Vec3 }
   let worldRef = null;
   let lastTime = null;
@@ -410,6 +451,31 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       tmpC.z -= 0.05;
     } else preparedRel(world, P, tmpC);
     return out.lerp(tmpC, w);
+  }
+
+  /** The tracked racket is fresh: the shown racket and the avatar's arm follow it. */
+  function liveNow() {
+    live.on = nowMs() - live.at < TOUCH.liveStale;
+    return live.on;
+  }
+
+  function follow(state, target, dt) {
+    const K = TOUCH.liveK;
+    if (!state.init) {
+      state.p.copy(target);
+      state.v.set(0, 0, 0);
+      state.init = true;
+      return;
+    }
+    const n = Math.max(1, Math.ceil(dt / 0.01)), hh = dt / n;
+    for (let i = 0; i < n; i++) {
+      state.v.x += (K * K * (target.x - state.p.x) - 2 * K * state.v.x) * hh;
+      state.v.y += (K * K * (target.y - state.p.y) - 2 * K * state.v.y) * hh;
+      state.v.z += (K * K * (target.z - state.p.z) - 2 * K * state.v.z) * hh;
+      const sp = state.v.length();
+      if (sp > TOUCH.liveMax) state.v.scale(TOUCH.liveMax / sp);
+      state.p.addScaled(state.v, hh);
+    }
   }
 
   function glide(state, target, dt) {
@@ -680,6 +746,19 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
 
   function updateShown(world, dt) {
     const pl = world.player;
+    // A tracked racket is shown as it is held, swings included: the player's own arm is the picture.
+    const tracked = liveNow();
+    live.w = clamp(live.w + (tracked ? dt : -dt) / TOUCH.liveEase, 0, 1);
+    if (tracked) {
+      shoulderRel(world, 'fh', shoulder);
+      follow(shown, liveReach(live.axis, shoulder, kOf(world), dom(), tmpC), dt);
+      if (disp && !disp.done && world.time - disp.s0 > 0.6) disp.done = true;
+      shownPose.axis.copy(live.axis);
+      shownPose.normal.copy(live.normal).addScaled(shownPose.axis, -live.normal.dot(live.axis));
+      if (shownPose.normal.lengthSq() < 1e-6) shownPose.normal.set(0, 0, -1).addScaled(shownPose.axis, shownPose.axis.z);
+      shownPose.normal.normalize();
+      return publishShown(world);
+    }
     if (disp && world.time >= disp.s0) {
       const sw = disp.sw;
       const tau = world.time - disp.s0;
@@ -712,6 +791,12 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     const fam = disp && !disp.done ? disp.sw.fam : familyOf(livePlan(world));
     shoulderRel(world, fam, shoulder);
     orient(shown.p, shown.v, shoulder, face.set(0, 0, -1), shownPose);
+    publishShown(world);
+  }
+
+  /** shown.p and shownPose's axis / normal -> the drawn racket (world.player.racket / renderRacket). */
+  function publishShown(world) {
+    const pl = world.player;
     shownPose.grip.set(pl.pos.x + shown.p.x, shown.p.y, pl.pos.z + shown.p.z).addScaled(shownPose.axis, -RACKET.sweetSpotY);
     shownPose.sweet.set(pl.pos.x + shown.p.x, shown.p.y, pl.pos.z + shown.p.z);
     shownPose.vel.copy(shown.v).add(pl.vel);
@@ -752,6 +837,8 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       base.holding = 'swing';
       return base;
     };
+    // A tracked racket: the arm is the player's own (liveRacket), no canned stroke over it.
+    if (live.on) return base;
     if (disp && !disp.done && world.time >= disp.s0) {
       const tau = world.time - disp.s0;
       const cp = disp.cp;
@@ -849,6 +936,28 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       updateShown(world, lastTime === null ? dt : Math.max(0, Math.min(0.1, world.time - lastTime)));
       lastTime = world.time;
     },
+    /**
+     * A tracked racket's direction (input/racketPose.js, court axes): { axis, normal } unit vectors.
+     * While readings keep coming the shown racket and the avatar's arm follow them.
+     */
+    setLive(e) {
+      if (!e || !e.axis || !e.normal) return;
+      const a = e.axis, n = e.normal;
+      if (![a.x, a.y, a.z, n.x, n.y, n.z].every(Number.isFinite)) return;
+      const la = Math.hypot(a.x, a.y, a.z);
+      if (la < 0.5) return;
+      live.axis.set(a.x / la, a.y / la, a.z / la);
+      live.normal.set(n.x, n.y, n.z);
+      live.at = nowMs();
+    },
+    /** stage.syncWorld({ selfRacket }): the shown racket for the avatar's hand and how much of it (0..1), or null. */
+    get liveRacket() {
+      if (live.w <= 0 || !worldRef) return null;
+      liveOut.pose = shownPose;
+      liveOut.weight = live.w;
+      return liveOut;
+    },
+    get live() { return live.on; },
     /** stage.syncWorld({ selfActor }) for the third-person view (one reused object). */
     selfActor(world = worldRef) {
       return actorFor(world);

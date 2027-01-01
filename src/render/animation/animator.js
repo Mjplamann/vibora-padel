@@ -339,7 +339,7 @@ export function createActorAnimator(human) {
   const qR = new THREE.Quaternion(), qHand = new THREE.Quaternion(), qOff = new THREE.Quaternion(), qFree = new THREE.Quaternion();
   const mR = new THREE.Matrix4(), mOff = new THREE.Matrix4();
   const vT = new THREE.Vector3(), vU = new THREE.Vector3(), vS = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const wGrip = new THREE.Vector3(), wAxis = new THREE.Vector3(), wNorm = new THREE.Vector3();
+  const wGrip = new THREE.Vector3(), wAxis = new THREE.Vector3(), wNorm = new THREE.Vector3(), wGripM = new THREE.Vector3();
   const pWrist = new THREE.Vector3();
   const stance = { R: [0, 0], L: [0, 0] };
   const footYaw = { R: 0, L: 0 };
@@ -584,13 +584,25 @@ export function createActorAnimator(human) {
     gM.y += cur.jump * bs;
     toM(cur.a, aM);
     toM(cur.n, nM);
+    let offLet = 0;
     if (ctx.racket && ctx.racket.grip) {
+      // racketWeight < 1 (a tracked racket easing in or out): part way from the pose's own racket.
+      const rw = ctx.racketWeight === undefined ? 1 : clamp(ctx.racketWeight, 0, 1);
       wGrip.set(ctx.racket.grip.x, ctx.racket.grip.y, ctx.racket.grip.z);
-      solver.toModel(wGrip, gM);
+      solver.toModel(wGrip, wGripM);
       solver.dirToModel(ctx.racket.axis, wAxis);
       solver.dirToModel(ctx.racket.normal, wNorm);
-      aM.copy(wAxis).normalize();
-      nM.copy(wNorm).addScaledVector(aM, -wNorm.dot(aM)).normalize();
+      wAxis.normalize();
+      // The free hand stays on the throat while the racket is near the pose's own; it lets go as the racket leaves.
+      offLet = clamp(ctx.offFree || 0, 0, 1) * clamp((gM.distanceTo(wGripM) / bs - 0.2) / 0.35, 0, 1);
+      gM.lerp(wGripM, rw);
+      aM.lerp(wAxis, rw);
+      if (aM.lengthSq() < 1e-6) aM.copy(wAxis);
+      aM.normalize();
+      nM.lerp(wNorm, rw);
+      nM.addScaledVector(aM, -nM.dot(aM));
+      if (nM.lengthSq() < 1e-6) nM.copy(wNorm).addScaledVector(aM, -wNorm.dot(aM));
+      nM.normalize();
     }
     solver.basisQuat(aM, nM, qR);
     // Hand canonical frame and wrist from the grip.
@@ -615,8 +627,10 @@ export function createActorAnimator(human) {
     solver.basisQuat(vU, vS, qFree);
     // The wrist sits ~7 cm behind the palm target along the fingers.
     vT.addScaledVector(vU, -0.07);
-    offM.lerp(vT, 1 - curOffW);
-    qOff.slerp(qFree, 1 - curOffW);
+    // offFree (a tracked racket): the free hand lets go of the throat instead of chasing the racket.
+    const offW = curOffW * (1 - offLet);
+    offM.lerp(vT, 1 - offW);
+    qOff.slerp(qFree, 1 - offW);
     // High five: the free hand meets the partner's halfway (or reaches toward them).
     if (cue && cue.five && ctx.partner && !stroke) {
       const w5 = envelope(time, cue.five.t0, cue.five.dur, 0.3, 0.4);

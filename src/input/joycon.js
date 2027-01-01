@@ -6,10 +6,16 @@
 // documentation of the Joy-Con protocol; encodeRumble is ported from joy-con-webhid
 // (https://github.com/tomayac/joy-con-webhid, Apache-2.0).
 //
-// Pure: parseImu, parseButtons, encodeRumble, createHandleFrame (tests/joycon.test.mjs).
-// Browser: createJoyConRacket.
+// Round 9: the stick is tracked all the time, not only when it is swung. Its orientation
+// (input/racketPose.js) is sent as 'aim' events, so the arm on screen follows the player's; the
+// path of a swing aims the ball; the thumb stick moves the player; pressing the thumb stick
+// re-centres. A second Joy-Con in the other hand adds its thumb stick.
+//
+// Pure: parseImu, parseButtons, parseStick, createStickReader, encodeRumble, createHandleFrame
+// (tests/joycon.test.mjs). Browser: createJoyConRacket.
 import { createSwingDetector, swingEvent } from './padMotion.js';
 import { describeSwing } from './swipe.js';
+import { createRacketAim } from './racketPose.js';
 
 export const JOYCON = Object.freeze({
   vendorId: 0x057e,
@@ -22,6 +28,11 @@ export const JOYCON = Object.freeze({
   frameMs: 5,
   /** Latency (ms) assumed between the stick and the page (Bluetooth and the browser). */
   latencyMs: 24,
+  /** Thumb stick: travel (raw 12-bit units) from its centre to full tilt, and the dead zone (0..1). */
+  stickRange: 1300,
+  stickDead: 0.18,
+  /** A second stick takes the racket over only after the first has not swung for this long (ms). */
+  handoverMs: 6000,
 });
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -47,11 +58,49 @@ export function parseImu(view) {
   return out;
 }
 
-/** Buttons of a 0x30 report: { action: any face, shoulder or side button down, pause: plus or minus down }. */
+/**
+ * Buttons of a 0x30 report: { action: any face, shoulder or side button down, pause: plus or minus
+ * down, stick: the thumb stick pressed in }.
+ */
 export function parseButtons(view) {
-  if (!view || view.byteLength < 5) return { action: false, pause: false };
+  if (!view || view.byteLength < 5) return { action: false, pause: false, stick: false };
   const right = view.getUint8(2), shared = view.getUint8(3), left = view.getUint8(4);
-  return { action: (right | left) !== 0, pause: (shared & 0x03) !== 0 };
+  return { action: (right | left) !== 0, pause: (shared & 0x03) !== 0, stick: (shared & 0x0c) !== 0 };
+}
+
+/**
+ * The thumb stick of a 0x30 report, raw 12-bit { x, y } (x grows to the right, y toward the
+ * shoulder buttons), or null. The right Joy-Con's stick is the report's second one.
+ */
+export function parseStick(view, productId = JOYCON.productIds[0]) {
+  const o = productId === 0x2007 ? 8 : 5;
+  if (!view || view.byteLength < o + 3) return null;
+  const b0 = view.getUint8(o), b1 = view.getUint8(o + 1), b2 = view.getUint8(o + 2);
+  const x = b0 | ((b1 & 0x0f) << 8), y = (b1 >> 4) | (b2 << 4);
+  return x === 0 && y === 0 ? null : { x, y };
+}
+
+/**
+ * Raw stick readings -> { x, y } in -1 .. 1 (y + = toward the shoulder buttons = forward). The
+ * centre is where the stick rests in its first readings; a dead zone keeps a resting thumb quiet.
+ */
+export function createStickReader({ range = JOYCON.stickRange, dead = JOYCON.stickDead, settle = 6 } = {}) {
+  let n = 0, cx = 0, cy = 0;
+  return {
+    push(raw) {
+      if (!raw) return { x: 0, y: 0 };
+      if (n < settle) {
+        cx += raw.x; cy += raw.y; n++;
+        if (n === settle) { cx /= settle; cy /= settle; }
+        return { x: 0, y: 0 };
+      }
+      const dx = (raw.x - cx) / range, dy = (raw.y - cy) / range, m = Math.hypot(dx, dy);
+      if (m < dead) return { x: 0, y: 0 };
+      const k = Math.min(1, (m - dead) / (1 - dead)) / m;
+      return { x: dx * k, y: dy * k };
+    },
+    reset() { n = 0; cx = cy = 0; },
+  };
 }
 
 /**
@@ -128,107 +177,168 @@ export function createHandleFrame() {
 // Browser
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const vec = (a) => ({ x: a[0], y: a[1], z: a[2] });
 
 /**
- * @param {{ onEvent: (e: object) => void, isServing?: () => boolean, onState?: (s: object) => void }} o
- *   onEvent receives swipe-style events (swing, tap, pause) for app/mobile.js inject.
+ * @param {{ onEvent: (e: object) => void, isServing?: () => boolean, onState?: (s: object) => void,
+ *   flipUp?: boolean, flipSide?: boolean }} o
+ *   onEvent receives swipe-style events for app/mobile.js inject: swing, tap, pause, stick
+ *   ({ x, y, active }) and aim ({ axis, normal } in court axes, about 66 times a second).
  */
-export function createJoyConRacket({ onEvent, isServing = () => false, onState = () => {} } = {}) {
+export function createJoyConRacket({ onEvent, isServing = () => false, onState = () => {}, flipUp = false, flipSide = false } = {}) {
   const hid = globalThis.navigator && navigator.hid;
-  const det = createSwingDetector();
-  const frame = createHandleFrame();
-  const stats = { connected: false, name: null, swings: 0, lastPeak: 0, reports: 0 };
-  let device = null, packet = 0, lastButtons = { action: false, pause: false }, lastReport = 0, rumbleTimer = null;
+  const stats = { connected: false, name: null, swings: 0, lastPeak: 0, reports: 0, sticks: 0, aim: null, stick: { x: 0, y: 0 } };
+  const units = []; // one per connected stick
+  let racket = null; // the unit that is swung
+  let lastSwingAt = -Infinity, rumbleTimer = null;
+  const sent = { x: 0, y: 0, active: false };
   const filters = JOYCON.productIds.map((productId) => ({ vendorId: JOYCON.vendorId, productId }));
+  const isOurs = (d) => d && d.vendorId === JOYCON.vendorId && JOYCON.productIds.includes(d.productId);
 
-  function onReport(e) {
+  function sendStick(now) {
+    let x = 0, y = 0;
+    for (const u of units) { x += u.tilt.x; y += u.tilt.y; }
+    x = clamp(x, -1, 1); y = clamp(y, -1, 1);
+    const active = x !== 0 || y !== 0;
+    if (active === sent.active && Math.abs(x - sent.x) < 0.02 && Math.abs(y - sent.y) < 0.02) return;
+    sent.x = x; sent.y = y; sent.active = active;
+    stats.stick = { x, y };
+    const h = globalThis.innerHeight || 600;
+    onEvent({ type: 'stick', id: 'joycon', x, y, active, ox: 96, oy: h - 130, t: now });
+  }
+
+  function onReport(u, e) {
     if (e.reportId !== 0x30) return;
     stats.reports++;
     const now = performance.now();
     const frames = parseImu(e.data);
-    const dt = lastReport ? Math.min(0.05, (now - lastReport) / 1000) / Math.max(1, frames.length) : JOYCON.frameMs / 1000;
-    lastReport = now;
+    const dt = u.lastReport ? Math.min(0.05, (now - u.lastReport) / 1000) / Math.max(1, frames.length) : JOYCON.frameMs / 1000;
+    u.lastReport = now;
     frames.forEach((f, i) => {
       const t = now - (frames.length - 1 - i) * JOYCON.frameMs;
-      const dir = frame.update(f.a, f.w, dt);
-      const sw = det.push({ t, rx: f.w[0], ry: f.w[1], rz: f.w[2], dir });
+      u.frame.update(f.a, f.w, dt);
+      const dir = u.aim.update(f.a, f.w, dt);
+      const sw = u.det.push({ t, rx: f.w[0], ry: f.w[1], rz: f.w[2], dir });
       if (!sw) return;
+      // Which end is the head: in a swing the stick's own pull shows it (createHandleFrame).
+      const hx = u.frame.handle ? u.frame.handle[0] : 0;
+      if (Math.abs(hx) > 0.6) {
+        u.vote = clamp(u.vote + Math.sign(hx), -3, 3);
+        if (u.vote <= -2) u.aim.setHeadSign(-1);
+        else if (u.vote >= 0) u.aim.setHeadSign(1);
+      }
+      // The stick in the other hand (moving the player) does not swing the racket.
+      if (u !== racket && now - lastSwingAt < JOYCON.handoverMs) return;
+      racket = u;
+      lastSwingAt = now;
       stats.swings++;
       stats.lastPeak = Math.round(sw.peak);
       if (isServing()) onEvent({ type: 'tap', t: now, x: 0, y: 0, id: 'joycon' });
       else onEvent(swingEvent(sw, sw.tPeak - JOYCON.latencyMs, describeSwing));
     });
+    if (u === racket && u.aim.pose.ready) {
+      stats.aim = u.aim.pose;
+      onEvent({ type: 'aim', id: 'joycon', t: now, axis: vec(u.aim.pose.axis), normal: vec(u.aim.pose.normal) });
+    }
     const b = parseButtons(e.data);
-    if (b.action && !lastButtons.action) onEvent({ type: 'tap', t: now, x: 0, y: 0, id: 'joycon' });
-    if (b.pause && !lastButtons.pause) onEvent({ type: 'pause', t: now });
-    lastButtons = b;
+    if (b.action && !u.buttons.action) onEvent({ type: 'tap', t: now, x: 0, y: 0, id: 'joycon' });
+    if (b.pause && !u.buttons.pause) onEvent({ type: 'pause', t: now });
+    if (b.stick && !u.buttons.stick) {
+      u.aim.recenter();
+      rumbleOn(u, 0.25, 50);
+    }
+    u.buttons = b;
+    u.tilt = u.stick.push(parseStick(e.data, u.device.productId));
+    sendStick(now);
   }
 
-  async function send(id, data) {
-    if (!device || !device.opened) return;
-    try { await device.sendReport(id, data); } catch { /* the stick went to sleep */ }
+  async function send(u, id, data) {
+    if (!u || !u.device || !u.device.opened) return;
+    try { await u.device.sendReport(id, data); } catch { /* the stick went to sleep */ }
   }
-  function rumble(amp, ms, lowHz = 160, highHz = 320) {
+  function rumbleOn(u, amp, ms, lowHz = 160, highHz = 320) {
+    if (!u) return;
     clearTimeout(rumbleTimer);
-    send(0x10, encodeRumble(lowHz, highHz, amp, packet++));
-    rumbleTimer = setTimeout(() => send(0x10, encodeRumble(lowHz, highHz, 0, packet++)), ms);
+    send(u, 0x10, encodeRumble(lowHz, highHz, amp, u.packet++));
+    rumbleTimer = setTimeout(() => send(u, 0x10, encodeRumble(lowHz, highHz, 0, u.packet++)), ms);
+  }
+  const rumble = (amp, ms, lowHz, highHz) => rumbleOn(racket || units[0], amp, ms, lowHz, highHz);
+
+  function state(extra = {}) {
+    stats.connected = units.length > 0;
+    stats.sticks = units.length;
+    stats.name = racket ? racket.name : null;
+    onState({ connected: stats.connected, name: stats.name, sticks: units.length, ...extra });
   }
 
   async function open(d) {
-    if (!d) return false;
+    if (!d || units.some((u) => u.device === d)) return false;
+    const u = {
+      device: d, name: d.productName || 'Joy-Con', packet: 0, lastReport: 0, vote: 0,
+      det: createSwingDetector(), frame: createHandleFrame(), aim: createRacketAim({ flipUp, flipSide }), stick: createStickReader(),
+      buttons: { action: false, pause: false, stick: false }, tilt: { x: 0, y: 0 }, listener: null,
+    };
     try {
       if (!d.opened) await d.open();
-      device = d;
-      d.addEventListener('inputreport', onReport);
+      u.listener = (e) => onReport(u, e);
+      d.addEventListener('inputreport', u.listener);
+      units.push(u);
+      if (!racket) racket = u;
       // Gyroscope on, vibration on, then the full 60 Hz report with the motion data.
-      await send(0x01, subcommand(0x40, 0x01, packet++));
+      await send(u, 0x01, subcommand(0x40, 0x01, u.packet++));
       await wait(60);
-      await send(0x01, subcommand(0x48, 0x01, packet++));
+      await send(u, 0x01, subcommand(0x48, 0x01, u.packet++));
       await wait(60);
-      await send(0x01, subcommand(0x03, 0x30, packet++));
-      stats.connected = true;
-      stats.name = d.productName || 'Joy-Con';
-      det.reset();
-      frame.reset();
-      onState({ connected: true, name: stats.name });
-      setTimeout(() => rumble(0.5, 120), 250);
+      await send(u, 0x01, subcommand(0x03, 0x30, u.packet++));
+      state();
+      setTimeout(() => rumbleOn(u, 0.5, 120), 250);
       return true;
     } catch {
-      onState({ connected: false, error: 'open' });
+      close(d);
+      state({ error: 'open' });
       return false;
     }
   }
+  function close(d) {
+    const i = units.findIndex((u) => u.device === d);
+    if (i < 0) return false;
+    const [u] = units.splice(i, 1);
+    if (u.listener) d.removeEventListener('inputreport', u.listener);
+    if (racket === u) { racket = units[0] || null; lastSwingAt = -Infinity; }
+    sendStick(performance.now());
+    return true;
+  }
   if (hid) {
-    hid.addEventListener('disconnect', (e) => {
-      if (e.device !== device) return;
-      stats.connected = false;
-      device = null;
-      onState({ connected: false });
-    });
-    hid.addEventListener('connect', (e) => { if (!device) open(e.device); });
+    hid.addEventListener('disconnect', (e) => { if (close(e.device)) state(); });
+    hid.addEventListener('connect', (e) => { if (isOurs(e.device)) open(e.device); });
   }
 
   return {
     supported: !!hid,
     stats,
     get connected() { return stats.connected; },
-    /** From a click: the browser's device chooser, then the stick is set up. */
+    /** From a click: the browser's device chooser, then the stick is set up. Again for a second stick. */
     async connect() {
       if (!hid) return false;
       try {
-        const [d] = await hid.requestDevice({ filters });
-        return open(d);
+        const list = await hid.requestDevice({ filters });
+        let ok = false;
+        for (const d of list) ok = (await open(d)) || ok;
+        return ok;
       } catch { return false; }
     },
-    /** A stick this page was allowed before (and that is awake) connects without a click. */
+    /** Sticks this page was allowed before (and that are awake) connect without a click. */
     async reconnect() {
       if (!hid) return false;
       try {
         const list = await hid.getDevices();
-        const d = list.find((x) => x.vendorId === JOYCON.vendorId && JOYCON.productIds.includes(x.productId));
-        return d ? open(d) : false;
+        let ok = false;
+        for (const d of list.filter(isOurs)) ok = (await open(d)) || ok;
+        return ok;
       } catch { return false; }
     },
+    /** The racket points at the screen now (also: press the thumb stick in). */
+    recenter() { if (racket) racket.aim.recenter(); },
     hit(p) { const e = p && Number.isFinite(p.effort) ? clamp(p.effort, 0, 1) : 0.6; rumble(0.35 + 0.6 * e, 60 + 70 * e); },
     miss() { rumble(0.15, 40, 80, 160); },
     point(won) {

@@ -367,7 +367,8 @@ export async function createStage({ canvas, settings, quality, progress = () => 
   /**
    * @param {object} w World (or replay frame: {time, ball, player, coach, ai, machine, mode})
    * @param {number} dt display dt (s, already scaled for slow motion)
-   * @param {object} o { alpha, extrapolate, selfActor: actorState|null, showRig, racketPath: [{x,y,z}], ghostPose }
+   * @param {object} o { alpha, extrapolate, selfActor: actorState|null, showRig, racketPath: [{x,y,z}], ghostPose,
+   *   selfRacket: { pose, weight }|null (a tracked racket the self actor's hand follows, input/touch.js liveRacket) }
    */
   function syncWorld(w, dt, o = {}) {
     // Speculative hits, their confirmation and lag-compensated rewrites change the ball's path;
@@ -429,7 +430,12 @@ export async function createStage({ canvas, settings, quality, progress = () => 
       selfCtx.time = w && Number.isFinite(w.time) ? w.time : selfCtx.time + dt;
       selfCtx.ball = rb && !rb.atRest ? rb.pos : null;
       // Replay: the racket hand follows the recorded (tracked) racket, drawn as the ghost racket.
-      selfCtx.racket = o.ghostPose && frameOk(o.ghostPose) ? o.ghostPose : null;
+      const ghost = o.ghostPose && frameOk(o.ghostPose) ? o.ghostPose : null;
+      // Live: the hand follows a tracked racket (a swung stick), eased in by its weight.
+      const liveR = !ghost && o.selfRacket && o.selfRacket.weight > 0 && frameOk(o.selfRacket.pose) ? o.selfRacket : null;
+      selfCtx.racket = ghost || (liveR ? liveR.pose : null);
+      selfCtx.racketWeight = liveR ? liveR.weight : 1;
+      selfCtx.offFree = liveR ? liveR.weight : 0;
       const pl = w && w.player;
       const tracked = !!(pl && pl.bodyCourt && pl.bodyCourt.joints && pl.bodyCourt.joints.shoulderL);
       if (tracked) {
@@ -437,7 +443,7 @@ export async function createStage({ canvas, settings, quality, progress = () => 
         self.human.setLodFor(app.camera.position);
         selfPoser.update(pl, dt, { racket: selfCtx.racket, time: selfCtx.time });
       } else self.update(o.selfActor, dt, selfCtx);
-      if (self.racket) self.racket.visible = !selfCtx.racket;
+      if (self.racket) self.racket.visible = !ghost;
     } else self.root.visible = false;
     // Replay aids.
     const path = o.racketPath;

@@ -121,13 +121,19 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
     pad = createPadHost({ onEvent, isServing });
     pad.start();
     // Joy-Con racket (input/joycon.js): Chrome and Edge only (WebHID).
+    // ?jcup=-1 / ?jcside=-1: a stick whose up / down or left / right shows reversed.
+    const rq = new URLSearchParams(location.search);
     joycon = createJoyConRacket({
-      onEvent, isServing,
-      onState: (st) => pad.racket(!!st.connected, st.connected ? 'JOY-CON RACKET: CONNECTED' : 'RACKET: NOT PAIRED',
-        st.connected ? 'Joy-Con connected. Swing it like a racket; any button serves.' : st.error ? 'The Joy-Con did not answer. Pair it in Bluetooth settings, then try again.' : 'Joy-Con disconnected. Press a button on it, or connect again.'),
+      onEvent, isServing, flipUp: rq.get('jcup') === '-1', flipSide: rq.get('jcside') === '-1',
+      onState: (st) => pad.racket(!!st.connected, st.connected ? (st.sticks > 1 ? 'JOY-CONS: RACKET + MOVE' : 'JOY-CON RACKET: CONNECTED') : 'RACKET: NOT PAIRED',
+        st.connected
+          ? (st.sticks > 1
+            ? 'Two Joy-Cons: swing one, move with the other\'s thumb stick.'
+            : 'Joy-Con connected. The arm on screen follows yours. Thumb stick moves you; press it in while pointing at the screen to re-centre; any button serves.')
+          : st.error ? 'The Joy-Con did not answer. Pair it in Bluetooth settings, then try again.' : 'Joy-Con disconnected. Press a button on it, or connect again.'),
     });
     if (joycon.supported) {
-      pad.addButton('CONNECT A JOY-CON', 'Pair it in the Mac\'s Bluetooth settings first (hold the small round button on its rail).', () => joycon.connect());
+      pad.addButton('CONNECT A JOY-CON', 'Pair it in the Mac\'s Bluetooth settings first (hold the small round button on its rail). A second Joy-Con in your other hand moves you: connect it the same way.', () => joycon.connect());
       joycon.reconnect();
     } else pad.addButton('JOY-CON NEEDS CHROME', 'Open this page in Chrome or Edge to use a Joy-Con.', () => {}).disabled = true;
   }).catch((err) => console.warn('[vibora] racket unavailable', err));
@@ -1171,7 +1177,8 @@ function stepGame(nowMs, dtReal) {
       stroke: st ? st.stroke : null, swingPhase: st ? st.swingPhase : 0, holding: st ? 'swing' : sp > 0.6 ? 'run' : 'ready',
     };
   }
-  stage.syncWorld(w, dtView, { alpha, selfActor, showRig: !g.attract });
+  const selfRacket = selfActor && !g.attract && inputMode === 'touch' ? mobile.selfRacket() : null;
+  stage.syncWorld(w, dtView, { alpha, selfActor, selfRacket, showRig: !g.attract });
   if (!g.attract && inputMode === 'touch') mobile.afterSync(w, dtReal);
   // HUD at 10 Hz.
   hudAcc += dtReal;

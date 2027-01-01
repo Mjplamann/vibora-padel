@@ -66,6 +66,14 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **The arm follows the Joy-Con.** The Joy-Con is now tracked all the time, not only when it is
+  swung: raise it, lower it or turn it and the racket arm on screen does the same (behind view
+  and first person). The path of a swing aims the ball: mostly forward is straight, pulled across
+  goes that way. The thumb stick moves you (it walks between balls and shifts your stance when a
+  ball is coming); press it in while pointing at the screen to re-centre. A second Joy-Con in the
+  other hand adds its thumb stick for moving. A Joy-Con senses how it turns, not where it is in
+  the room, so your position comes from the stick, not from walking. If up and down or left and
+  right show reversed, add `&jcup=-1` or `&jcside=-1` to the address.
 - **Joy-Con racket.** On the same `?pad=1` page (or `?joycon=1`), in Chrome or Edge, click
   *Connect a Joy-Con*: a Switch Joy-Con paired to the Mac over Bluetooth is the racket. Its
   gyroscope gives the swing, any button serves, plus or minus pauses, and it rumbles when you meet

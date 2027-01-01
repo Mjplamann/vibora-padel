@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JOYCON, parseImu, parseButtons, encodeRumble, subcommand, createHandleFrame } from '../src/input/joycon.js';
+import { JOYCON, parseImu, parseButtons, parseStick, createStickReader, encodeRumble, subcommand, createHandleFrame } from '../src/input/joycon.js';
 import { createSwingDetector } from '../src/input/padMotion.js';
 import { isRacketSearch, decideInput } from '../src/app/mobile.js';
 
@@ -25,10 +25,36 @@ test('joy-con: the motion report gives three frames in g and degrees per second'
 });
 
 test('joy-con: any face or shoulder button serves, plus or minus pauses', () => {
-  assert.deepEqual(parseButtons(report()), { action: false, pause: false });
+  assert.deepEqual(parseButtons(report()), { action: false, pause: false, stick: false });
   assert.equal(parseButtons(report({ buttons: [0x08, 0, 0] })).action, true, 'A');
   assert.equal(parseButtons(report({ buttons: [0, 0, 0x80] })).action, true, 'ZL');
-  assert.deepEqual(parseButtons(report({ buttons: [0, 0x02, 0] })), { action: false, pause: true });
+  assert.deepEqual(parseButtons(report({ buttons: [0, 0x02, 0] })), { action: false, pause: true, stick: false });
+  assert.deepEqual(parseButtons(report({ buttons: [0, 0x08, 0] })), { action: false, pause: false, stick: true }, 'the left thumb stick pressed in re-centres, it does not serve');
+  assert.equal(parseButtons(report({ buttons: [0, 0x04, 0] })).stick, true, 'the right one too');
+});
+
+test('joy-con: the thumb stick is read from the report (left: first stick, right: second) and centred where it rests', () => {
+  const rep = (o, x, y) => {
+    const v = report();
+    v.setUint8(o, x & 0xff);
+    v.setUint8(o + 1, ((x >> 8) & 0x0f) | ((y & 0x0f) << 4));
+    v.setUint8(o + 2, (y >> 4) & 0xff);
+    return v;
+  };
+  assert.deepEqual(parseStick(rep(5, 2100, 1900), 0x2006), { x: 2100, y: 1900 });
+  assert.deepEqual(parseStick(rep(8, 3000, 700), 0x2007), { x: 3000, y: 700 });
+  assert.equal(parseStick(rep(5, 2100, 1900), 0x2007), null, 'a right Joy-Con has no first stick');
+  assert.equal(parseStick(new DataView(new ArrayBuffer(6))), null);
+  const r = createStickReader();
+  for (let i = 0; i < 6; i++) assert.deepEqual(r.push({ x: 2100, y: 1900 }), { x: 0, y: 0 });
+  assert.deepEqual(r.push({ x: 2150, y: 1880 }), { x: 0, y: 0 }, 'a resting thumb is nothing');
+  const f = r.push({ x: 2100, y: 1900 + JOYCON.stickRange });
+  assert.ok(f.x === 0 && Math.abs(f.y - 1) < 1e-9, 'toward the shoulder buttons is forward');
+  const d = r.push({ x: 2100 - 2000, y: 1900 });
+  assert.ok(Math.abs(d.x + 1) < 1e-9 && d.y === 0, 'never past full tilt');
+  const h = r.push({ x: 2100 + JOYCON.stickRange * 0.6, y: 1900 });
+  assert.ok(h.x > 0.4 && h.x < 0.6);
+  assert.deepEqual(r.push(null), { x: 0, y: 0 });
 });
 
 test('joy-con: rumble packets are 9 bytes, both motors alike, silent at amplitude 0', () => {
@@ -89,4 +115,149 @@ test('joy-con: ?joycon=1 and ?pad=1 both boot the racket mode', () => {
   assert.equal(isRacketSearch(new URLSearchParams('?pad=0')), false);
   assert.equal(decideInput({ search: '?joycon=1', device: {} }), 'touch');
   assert.equal(decideInput({ search: '?joycon=1&autopilot=1', device: {} }), null, 'autopilot still wins');
+});
+
+// ---- the browser layer against a simulated stick (no browser: navigator.hid and the clock are stand-ins) ----
+
+import { createJoyConRacket } from '../src/input/joycon.js';
+import { qmul, qaxis, qrot, qconj, qnorm } from '../src/input/racketPose.js';
+
+/** A Joy-Con lying level, pointing at the screen, that can be turned, swung and have its stick pushed. */
+function fakeStick(productId, clock) {
+  const D = Math.PI / 180;
+  let q = qaxis([0, 1, 0], Math.PI / 2);
+  const z = qrot(q, [0, 0, 1]);
+  q = qmul(qaxis([0, 0, -1], -Math.atan2(z[0], z[1])), q);
+  const right = productId === 0x2007;
+  const fix = (v) => (right ? [v[0], -v[1], -v[2]] : v);
+  const listeners = [];
+  const dev = {
+    vendorId: 0x057e, productId, productName: right ? 'Joy-Con (R)' : 'Joy-Con (L)', opened: false, sent: [], tilt: [0, 0], buttons: [0, 0, 0],
+    async open() { this.opened = true; },
+    async sendReport(id, data) { this.sent.push([id, Array.from(data)]); },
+    addEventListener(k, f) { if (k === 'inputreport') listeners.push(f); },
+    removeEventListener(k, f) { const i = listeners.indexOf(f); if (i >= 0) listeners.splice(i, 1); },
+    /** Turns with the world angular velocity w (deg/s) for T seconds, a report every 15 ms. */
+    turn(w, T) {
+      for (let t = 0; t < T - 1e-9; t += 0.015) {
+        const v = report({ buttons: this.buttons });
+        for (let i = 0; i < 3; i++) {
+          const wb = qrot(qconj(q), w), n = Math.hypot(...wb);
+          if (n > 1e-9) q = qnorm(qmul(q, qaxis(wb.map((x) => x / n), n * D * 0.005)));
+          const g = qrot(qconj(q), [0, 1, 0]);
+          // In a swing the stick is pulled toward the hand: along -x here.
+          const a = fix([g[0] - Math.min(7, (n * D) ** 2 * 0.6 / 9.81), g[1], g[2]]), ww = fix(wb), o = 12 + i * 12;
+          a.forEach((x, k) => v.setInt16(o + k * 2, Math.round(x / JOYCON.accelScale), true));
+          ww.forEach((x, k) => v.setInt16(o + 6 + k * 2, Math.round(x / JOYCON.gyroScale), true));
+        }
+        const sx = Math.round(2000 + this.tilt[0] * JOYCON.stickRange), sy = Math.round(2100 + this.tilt[1] * JOYCON.stickRange), o = right ? 8 : 5;
+        v.setUint8(o, sx & 0xff);
+        v.setUint8(o + 1, ((sx >> 8) & 0x0f) | ((sy & 0x0f) << 4));
+        v.setUint8(o + 2, (sy >> 4) & 0xff);
+        clock.t += 15;
+        for (const f of listeners.slice()) f({ reportId: 0x30, data: v, device: dev });
+      }
+    },
+    /** A stroke: the racket sweeps about the vertical at up to `peak` deg/s (+ = to the left). */
+    swing(peak = 950) {
+      for (let t = 0; t < 0.4; t += 0.015) this.turn([0, peak * Math.exp(-(((t - 0.2) / 0.045) ** 2)), 0], 0.015);
+    },
+  };
+  return dev;
+}
+
+test('joy-con racket: the stick is followed all the time, its swing aims, its thumb stick moves, a second stick only moves', async () => {
+  const clock = { t: 1000 };
+  const realPerf = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  const realNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const hidListeners = {};
+  const R = fakeStick(0x2007, clock), L = fakeStick(0x2006, clock);
+  const granted = [R];
+  Object.defineProperty(globalThis, 'performance', { value: { now: () => clock.t }, configurable: true });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { hid: { getDevices: async () => granted, requestDevice: async () => [L], addEventListener: (k, f) => { hidListeners[k] = f; } } }, configurable: true,
+  });
+  try {
+    const ev = [], states = [];
+    const of = (type) => ev.filter((e) => e.type === type);
+    const joy = createJoyConRacket({ onEvent: (e) => ev.push(e), onState: (s) => states.push(s) });
+    assert.equal(joy.supported, true);
+    assert.equal(await joy.reconnect(), true);
+    assert.deepEqual(R.sent.filter((x) => x[0] === 1).map((x) => x[1].slice(9)), [[0x40, 1], [0x48, 1], [0x03, 0x30]], 'motion on, rumble on, full reports');
+    assert.equal(states.at(-1).connected && states.at(-1).sticks, 1);
+
+    // Held still, then raised: the aim rises with it.
+    R.turn([0, 0, 0], 1);
+    let a = of('aim').at(-1);
+    assert.ok(a && Math.abs(a.axis.z + 1) < 0.1 && Math.abs(a.axis.y) < 0.1, 'level, at the screen');
+    R.turn([70, 0, 0], 1);
+    a = of('aim').at(-1);
+    assert.ok(a.axis.y > 0.9, `raised (${a.axis.y.toFixed(2)})`);
+    assert.ok(Math.abs(Math.hypot(a.normal.x, a.normal.y, a.normal.z) - 1) < 1e-6);
+    R.turn([-140, 0, 0], 1);
+    assert.ok(of('aim').at(-1).axis.y < -0.9, 'lowered');
+    R.turn([70, 0, 0], 1);
+    assert.equal(of('swing').length, 0, 'carrying it around is not a swing');
+    assert.ok(of('aim').length > 200, 'an aim with every report');
+
+    // The thumb stick: forward, then let go.
+    R.tilt = [0, 1];
+    R.turn([0, 0, 0], 0.3);
+    let s = of('stick').at(-1);
+    assert.ok(s && s.active && s.y > 0.95 && Math.abs(s.x) < 0.05, 'stick forward');
+    R.tilt = [0, 0];
+    R.turn([0, 0, 0], 0.3);
+    assert.equal(of('stick').at(-1).active, false);
+    assert.ok(of('stick').length < 6, 'only changes are sent');
+
+    // A forehand pulled hard across to the left, from the racket out to the right.
+    R.turn([0, -90, 0], 1);
+    R.swing(950);
+    R.turn([0, 0, 0], 0.3);
+    const sw = of('swing');
+    assert.equal(sw.length, 1);
+    assert.ok(sw[0].effort > 0.5 && sw[0].pad === true);
+    assert.ok(sw[0].aimX < -0.2 && Math.abs(sw[0].upness) < 0.2, `pulled across: the ball goes left (${sw[0].aimX})`);
+    const rumbles = () => R.sent.filter((x) => x[0] === 0x10).length;
+    const r0 = rumbles();
+    joy.hit({ effort: 0.8 });
+    assert.ok(rumbles() > r0, 'the racket stick buzzes on the hit');
+
+    // Pressing the thumb stick in: wherever it points is forward again.
+    R.buttons = [0, 0x04, 0];
+    R.turn([0, 0, 0], 0.1);
+    R.buttons = [0, 0, 0];
+    R.turn([0, 0, 0], 0.1);
+    a = of('aim').at(-1);
+    assert.ok(Math.abs(a.axis.x) < 0.1 && a.axis.z < -0.9, `re-centred (${a.axis.x.toFixed(2)})`);
+    assert.equal(of('tap').length, 0, 'and it did not serve');
+
+    // A second Joy-Con (chosen in the browser's list) moves the player; it does not take the racket over.
+    assert.equal(await joy.connect(), true);
+    assert.equal(states.at(-1).sticks, 2);
+    L.turn([0, 0, 0], 0.3);
+    const aims = of('aim').length;
+    L.tilt = [-1, 0];
+    L.turn([0, 0, 0], 0.3);
+    s = of('stick').at(-1);
+    assert.ok(s.active && s.x < -0.95, 'the other hand\'s stick moves');
+    assert.equal(of('aim').length, aims, 'only the racket is followed');
+    L.swing(900);
+    L.turn([0, 0, 0], 0.2);
+    assert.equal(of('swing').length, 1, 'an arm pumping while running is not a stroke');
+    // The racket stick leaves: the other one becomes the racket.
+    hidListeners.disconnect({ device: R });
+    assert.equal(states.at(-1).sticks, 1);
+    L.tilt = [0, 0];
+    L.turn([0, 0, 0], 0.5);
+    L.swing(900);
+    L.turn([0, 0, 0], 0.2);
+    assert.equal(of('swing').length, 2);
+    assert.ok(of('aim').length > aims);
+    hidListeners.disconnect({ device: L });
+    assert.equal(states.at(-1).connected, false);
+  } finally {
+    Object.defineProperty(globalThis, 'performance', realPerf);
+    if (realNav) Object.defineProperty(globalThis, 'navigator', realNav); else delete globalThis.navigator;
+  }
 });

@@ -529,6 +529,11 @@ export function createMobile({ search = globalThis.location ? location.search : 
   }
 
   function onTouchEvent(e) {
+    // A tracked racket's direction (input/joycon.js): the controller keeps the latest, playing or not.
+    if (e.type === 'aim') {
+      controller.setLive(e);
+      return;
+    }
     const H = (env && env.handlers) || {};
     const playing = H.isPlaying ? H.isPlaying() : !!game;
     if (e.type === 'pause') {
@@ -634,6 +639,11 @@ export function createMobile({ search = globalThis.location ? location.search : 
     selfActor(world) {
       if (prefs.view !== 'behind' || !game || !world) return null;
       return controller.selfActor(world);
+    },
+    /** stage.syncWorld({ selfRacket }) in the behind view: a tracked racket for the avatar's hand, or null. */
+    selfRacket() {
+      if (prefs.view !== 'behind' || !game) return null;
+      return controller.liveRacket;
     },
     /** After stage.syncWorld, before stage.render: the chase camera. */
     afterSync(world, dt) {
