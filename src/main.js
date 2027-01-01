@@ -110,6 +110,17 @@ let inputMode = P.autopilot ? 'autopilot' : P.fallback ? 'fallback' : 'camera';
 // ?autopilot and ?fallback still win, and the Mac keeps the camera (src/app/mobile.js decideInput).
 const mobile = createMobile({ storage, QUALITY });
 if (mobile.input === 'touch' && inputMode === 'camera') inputMode = 'touch';
+// Phone racket (?pad=1): the phone pairs by QR code and its swings drive the swipe controller.
+let pad = null;
+if (new URLSearchParams(location.search).get('pad') === '1') {
+  import('./app/padHost.js').then(({ createPadHost }) => {
+    pad = createPadHost({
+      onEvent: (e) => mobile.inject(e),
+      isServing: () => !!(game && game.world && game.world.timing && game.world.timing.plan && game.world.timing.plan.serve),
+    });
+    pad.start();
+  }).catch((err) => console.warn('[vibora] phone racket unavailable', err));
+}
 let game = null;
 let unbindGame = null;
 let paused = false;
@@ -321,6 +332,7 @@ function startGame(spec, { attract = false } = {}) {
     arcade: spec.kind === 'challenge',
     hitStop: attract ? null : hitStop,
     nowMs: () => performance.now(),
+    pad: attract ? null : { hit: (p) => pad && pad.hit(p), miss: () => pad && pad.miss(), point: (won) => pad && pad.point(won) },
   };
   // Swipe mode: wiring sees the behind (chase) view as a play view (approach circle, ghost, timing tick).
   if (input === 'touch') wctx.stage = mobile.playStage(stage);
@@ -1567,6 +1579,8 @@ const vibora = {
   /** Glasses mode diagnostics (src/xr) or null. */
   /** Hit-stop state (app/hitStop.js): { enabled, count }. */
   get hitStop() { return hitStop; },
+  /** Phone racket host (app/padHost.js) or null: { code, url, stats }. */
+  get pad() { return pad; },
   get glasses() { return xrBoot ? xrBoot.diagnostics() : null; },
   /** The glasses integration (src/xr/boot.js installGlasses) or null. */
   get xr() { return xrBoot; },

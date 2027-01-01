@@ -241,6 +241,12 @@ export function bindWorld(world, ctx) {
     });
     on('player:miss', () => streak.reset());
     on('rally:outcome', (o) => { if (o && o.winner === 1) streak.reset(); });
+    // Phone racket (app/padHost.js): the phone buzzes on contact, lightly on a miss, and at the point's end.
+    if (ctx.pad) {
+      on('player:hit', (p) => ctx.pad.hit(p));
+      on('player:miss', () => ctx.pad.miss());
+      on('rally:outcome', (o) => { if (o && (o.winner === 0 || o.winner === 1)) ctx.pad.point(o.winner === 0); });
+    }
 
     // "Perfect timing!": every perfect hit in the arcade, streaks of 3, 5, 10... elsewhere.
     let perfectRun = 0;

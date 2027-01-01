@@ -71,6 +71,7 @@ export function detectDevice({ nav = globalThis.navigator, win = globalThis.wind
 export function decideInput({ search = '', device = {}, prefs = MOBILE_DEFAULTS } = {}) {
   const q = new URLSearchParams(search);
   if (q.has('autopilot') && q.get('autopilot') !== '0') return null;
+  if (q.get('pad') === '1') return 'touch'; // the phone racket drives the swipe controller (app/padHost.js)
   const inp = q.get('input');
   if (inp === 'swipe' || inp === 'touch' || q.get('swipe') === '1') return 'touch';
   if (inp === 'camera') return 'camera';
@@ -152,7 +153,10 @@ export function createMobile({ search = globalThis.location ? location.search : 
   if (q.get('stick') === '1') prefs.stick = true;
   if (q.get('tutorial') === '1') prefs.tutorialDone = false;
   // The mobile tier on phones and tablets (any input), unless ?quality= chooses.
-  const quality = !q.get('quality') && (device.touchPrimary || swipe) && QUALITY ? mobileTier(QUALITY) : null;
+  // The phone racket (?pad=1) plays on the computer's screen: its own quality tier and no swipe tutorial.
+  const padMode = q.get('pad') === '1' && !device.touchPrimary;
+  if (padMode) prefs.tutorialDone = true;
+  const quality = !q.get('quality') && (device.touchPrimary || (swipe && !padMode)) && QUALITY ? mobileTier(QUALITY) : null;
 
   const controller = createTouchController({ handed: 'right' });
   let env = null; // install() context
@@ -662,6 +666,11 @@ export function createMobile({ search = globalThis.location ? location.search : 
       if (chip && !chip.hidden && now - lastSwipe.at > 900) chip.hidden = true;
     },
     /** First-run tutorial (swipe mode only). */
+    /** Swipe-style events from another source (the phone racket, app/padHost.js). */
+    inject(e) {
+      onTouchEvent(e);
+    },
+    get padMode() { return padMode; },
     needsTutorial() {
       return swipe && !prefs.tutorialDone;
     },

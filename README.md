@@ -66,6 +66,10 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Phone racket.** Open the game on the Mac with `?pad=1`, scan the QR code with your phone and
+  swing the phone like a racket: its gyroscope gives the swing's moment, power, lift and aim, and
+  the phone buzzes when you meet the ball (Android vibrates; iPhone gets a speaker thump and, where
+  Safari allows it, a tick). The two devices pair over WebRTC through PeerJS's public broker.
 - **The stands have faces.** The far crowd's heads no longer go black under the arena lights
   (they read as dark balls with a lit cap); faces catch the light and shoulders slope into the neck.
 - **Palms without the shimmer.** Fewer, broader leaflets: the crowns read as plumes at a distance
