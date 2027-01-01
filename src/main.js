@@ -32,7 +32,8 @@ import { initPwa } from './app/pwa.js';
 import { buildDiagnostics, browserEnv } from './app/diagnostics.js';
 import { installGlasses } from './xr/boot.js';
 // Swipe mode for phones and tablets (iPhone first): touch input, chase camera, mobile render tier.
-import { createMobile, savePrefs, isRacketSearch } from './app/mobile.js';
+import { createMobile, savePrefs } from './app/mobile.js';
+import { isRacketSearch } from './app/mobile.js';
 import { QUALITY } from './render/scene.js';
 // Round 4: career, arcade, progression, achievements.
 import { createProgress, xpForSession, levelOf, rankTitle, RACKETS, OUTFITS, racketById, outfitById, unlockText } from './game/progression.js';
