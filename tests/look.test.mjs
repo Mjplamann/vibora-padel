@@ -71,7 +71,8 @@ test('venues: each names a shipped panorama (OpenEXR) and a tone mapping; the pa
       if (/\.(exr|webp)$/.test(f)) bytes += statSync(join(ROOT, dir, f)).size;
     }
   }
-  assert.ok(bytes < 1.0e6, `added image payload ${bytes} bytes`);
+  // 1.0 MB of panoramas and detail normals, plus the photographed floors (render/photoMaps.js).
+  assert.ok(bytes < 1.4e6, `added image payload ${bytes} bytes`);
 });
 
 test('assets: detail normal maps are WebP; every shipped image file is listed with its licence', () => {

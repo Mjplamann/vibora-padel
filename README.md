@@ -66,6 +66,9 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Photographed floors.** The club hall's concrete and the sunset terrace's paving are now real
+  photographed surfaces (Poly Haven, CC0: colour, normal and roughness), loaded over the
+  procedural ones so nothing waits on them. `?photo=0` shows the old surfaces.
 - **Motion-captured strokes.** Forehand, backhand, both volleys, bandeja, víbora, smash, lob and
   chiquita are now real swings: the racket's path, the shoulder and hip turn, the knee bend, the
   lean, the free arm and the step into the ball come from motion capture of tennis players

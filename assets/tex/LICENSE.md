@@ -14,3 +14,17 @@ record for these three files.
 
 Used as world-space triplanar detail normals (`src/render/detailMaps.js`): orange-peel powder coat on
 the court steel, grit on concrete / walls / bark, grain on the bench wood.
+
+## Photographed surfaces (Poly Haven)
+
+| File | Source | Licence |
+|---|---|---|
+| `ph-floor-diff.webp` | Poly Haven "Concrete Floor Worn 001" (polyhaven.com/a/concrete_floor_worn_001), colour | CC0 1.0 |
+| `ph-floor-nor.webp` | Poly Haven "Concrete Floor Worn 001", normal (OpenGL) | CC0 1.0 |
+| `ph-floor-rough.webp` | Poly Haven "Concrete Floor Worn 001", roughness | CC0 1.0 |
+| `ph-tiles-diff.webp` | Poly Haven "Concrete Tiles 02" (polyhaven.com/a/concrete_tiles_02), colour | CC0 1.0 |
+| `ph-tiles-nor.webp` | Poly Haven "Concrete Tiles 02", normal (OpenGL) | CC0 1.0 |
+| `ph-tiles-rough.webp` | Poly Haven "Concrete Tiles 02", roughness | CC0 1.0 |
+
+Downloaded as JPG from Poly Haven, resized (colour and normal 1024, roughness 512) and re-encoded as
+WebP. Used by `src/render/photoMaps.js` on the club hall floor and the sunset terrace.

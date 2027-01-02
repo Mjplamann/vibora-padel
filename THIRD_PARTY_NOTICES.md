@@ -53,3 +53,9 @@ Stroke keys in `src/render/animation/strokesMocap.js` are derived from motion-ca
 packs (Motion Cast, purchased on Superhive under its Royalty Free license). The clips themselves are
 not part of this repository and may not be redistributed; only the derived keys (racket path, body
 turn, crouch, lean, off hand and hip travel, in this game's own stroke format) are included.
+
+## Poly Haven surface photographs
+
+`assets/tex/ph-floor-*.webp` (Concrete Floor Worn 001) and `assets/tex/ph-tiles-*.webp` (Concrete
+Tiles 02): colour, normal and roughness maps from Poly Haven (polyhaven.com), CC0 1.0, resized and
+re-encoded as WebP.

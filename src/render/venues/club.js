@@ -8,6 +8,7 @@ import { concreteTexture, panelTexture, logoTexture, CONCRETE_TILE_M, PANEL_TILE
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { boxAt, wallPlane, merge, tint, disposeTree, seeded, keepSet, floorAround, courtFootprints } from './common.js';
 import { detailNormal, addTriplanarDetail } from '../detailMaps.js';
+import { applyPhotoSet } from '../photoMaps.js';
 import { createCrowd, randomLook } from '../crowd.js';
 import { createBystanders } from '../bystanders.js';
 
@@ -65,6 +66,9 @@ function addFloorOcclusion(mat) {
   mat.customProgramCacheKey = () => 'vibora-hall-floor';
 }
 
+/** Tint on the photographed hall floor (the hall is lit for a dark, sealed slab). */
+const PHOTO_FLOOR_TINT = [0.62, 0.62, 0.66];
+
 function makeHallMaterials() {
   const concrete = concreteTexture();
   const panel = panelTexture();
@@ -96,6 +100,8 @@ function makeHallMaterials() {
   // the polished concrete and the lower wall, so close surfaces hold texture under the reflections.
   addTriplanarDetail(m.wood, detailNormal('grain-normal'), { scale: 2.2, strength: 0.35, key: 'grain' });
   addTriplanarDetail(m.concrete, detailNormal('grit-normal'), { scale: 1.6, strength: 0.12, key: 'grit' });
+  // The hall floor: photographed worn, sealed concrete over the procedural one once it has loaded.
+  applyPhotoSet(m.concrete, 'floor', { tileM: CONCRETE_TILE_M, tint: PHOTO_FLOOR_TINT });
   addTriplanarDetail(m.wallLower, detailNormal('grit-normal'), { scale: 2.5, strength: 0.2, key: 'grit' });
   addTriplanarDetail(m.props, detailNormal('grit-normal'), { scale: 6, strength: 0.08, key: 'grit' });
   return m;

@@ -12,6 +12,7 @@ import { createSky, skyRadiance } from './sky.js';
 import { createCrowd, randomLook } from '../crowd.js';
 import { createBystanders } from '../bystanders.js';
 import { detailNormal, addTriplanarDetail } from '../detailMaps.js';
+import { applyPhotoSet } from '../photoMaps.js';
 import { VEIL_GLSL, veilLightsChunk } from './veil.js';
 
 /** Sun: 9.5° above the sea, 52° to the left of looking down the court from the near baseline. */
@@ -264,6 +265,8 @@ export function buildSunset(ctx) {
   });
   terraceMat.userData.uSun = uSun;
   addGroundVeil(terraceMat, 'terrace');
+  // The terrace: photographed concrete pavers, warmed toward the sandstone the venue is graded for.
+  applyPhotoSet(terraceMat, 'tiles', { tileM: PAVING_TILE_M, tint: [1.75, 1.52, 1.24] });
   const landMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, envMapIntensity: 0.3 });
   landMat.userData.uSun = uSun;
   addGroundVeil(landMat, 'land', `
