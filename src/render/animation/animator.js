@@ -23,7 +23,7 @@ const wrapPi = (a) => {
 };
 const B = Object.fromEntries(BONES.map((b, i) => [b.name, i]));
 const SIDES = Object.freeze(['R', 'L']);
-const SCALARS = Object.freeze(['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz']);
+const SCALARS = Object.freeze(['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz', 'fry', 'fly', 'frp', 'flp', 'fw']);
 
 // ------------------------------------------------------------------ pose solver
 
@@ -367,6 +367,12 @@ export function createActorAnimator(human) {
       cur.n[j] += (o.n[j] - cur.n[j]) * k;
       cur.off[j] += (o.off[j] - cur.off[j]) * k;
     }
+    // Captured feet are followed only while the target has them (their place means nothing otherwise).
+    if (o.fw > 0.01) {
+      const kf = cur.fw < 0.02 ? 1 : k;
+      for (let j = 0; j < 3; j++) { cur.fr[j] += (o.fr[j] - cur.fr[j]) * kf; cur.fl[j] += (o.fl[j] - cur.fl[j]) * kf; }
+      if (kf === 1) { cur.fry = o.fry; cur.fly = o.fly; cur.frp = o.frp; cur.flp = o.flp; }
+    }
     for (let i = 0; i < SCALARS.length; i++) { const c = SCALARS[i]; cur[c] += (o[c] - cur[c]) * k; }
   }
 
@@ -389,6 +395,11 @@ export function createActorAnimator(human) {
       tgt.turn += (react.turn - tgt.turn) * w; tgt.hip += (react.hip - tgt.hip) * w;
       tgt.crouch += (react.crouch - tgt.crouch) * w; tgt.lean += (react.lean - tgt.lean) * w;
       tgt.jump += (react.jump - tgt.jump) * w;
+      if (react.fw > 0.01) {
+        for (let j = 0; j < 3; j++) { tgt.fr[j] = react.fr[j]; tgt.fl[j] = react.fl[j]; }
+        tgt.fry = react.fry; tgt.fly = react.fly; tgt.frp = react.frp; tgt.flp = react.flp;
+        tgt.fw = Math.max(tgt.fw, w * react.fw);
+      }
       return;
     }
     if (kind === 'celebrate') {
@@ -726,6 +737,30 @@ export function createActorAnimator(human) {
       L.pitch = pitch;
       const sgn = side === 'R' ? -1 : 1;
       L.pole.set(Math.sin(L.yaw) + sgn * 0.12, 0, Math.cos(L.yaw)).normalize();
+      // Captured footwork (stroke keys fr / fl): the legs are the captured player's own through the
+      // swing, so the step into the ball, the lunge and the jump are theirs.
+      const fw = cur.fw > 0.999 ? 1 : cur.fw < 0.001 ? 0 : cur.fw;
+      if (fw > 0) {
+        const racketSide = (side === 'R') === (mir > 0);
+        const c = racketSide ? cur.fr : cur.fl;
+        const cy = -mir * (racketSide ? cur.fry : cur.fly), cp = racketSide ? cur.frp : cur.flp;
+        const ax = -mir * c[0] * bs, az = c[2] * bs;
+        const dist = Math.hypot(ax - L.ankle.x, az - L.ankle.z);
+        // A foot carried to its captured place is lifted on the way, like a step.
+        const arc = 0.05 * bs * 4 * fw * (1 - fw) * Math.min(1, dist / 0.25);
+        L.ankle.x += (ax - L.ankle.x) * fw;
+        L.ankle.z += (az - L.ankle.z) * fw;
+        L.ankle.y += (limbs.ankleY + c[1] * bs - L.ankle.y) * fw + arc;
+        L.yaw += wrapPi(cy - L.yaw) * fw;
+        L.pitch += (cp - L.pitch) * fw;
+        L.pole.set(Math.sin(L.yaw) + sgn * 0.12, 0, Math.cos(L.yaw)).normalize();
+        if (fw === 1) {
+          // The stepper carries on from here when the swing lets go of the legs.
+          vT.set(ax, 0, az);
+          solver.modelToWorld(vT, vU);
+          stepper.adopt(side, vU.x, vU.z, yawS + L.yaw);
+        }
+      }
     }
     keepFeetReachable(T, limbs);
     solver.solve();

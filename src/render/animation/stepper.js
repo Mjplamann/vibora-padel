@@ -155,6 +155,14 @@ export function createStepper() {
         f.tx = f.sx + (dx / d) * maxStride;
         f.tz = f.sz + (dz / d) * maxStride;
       }
+      // A landing spot may move with the body, not jump: a stance that changes while the foot is in
+      // the air (a swing ending mid-step) would otherwise carry the foot there in one frame.
+      if (f.u >= (f.pu ?? 0) && Number.isFinite(f.ptx)) {
+        const lim = (speed + 2.5) * dt + 0.002;
+        const jx = f.tx - f.ptx, jz = f.tz - f.ptz, j = Math.hypot(jx, jz);
+        if (j > lim) { f.tx = f.ptx + (jx / j) * lim; f.tz = f.ptz + (jz / j) * lim; }
+      }
+      f.ptx = f.tx; f.ptz = f.tz; f.pu = f.u;
       const e = smooth(f.u);
       f.x = f.sx + (f.tx - f.sx) * e;
       f.z = f.sz + (f.tz - f.sz) * e;
@@ -254,5 +262,15 @@ export function createStepper() {
     return state;
   }
 
-  return { feet, state, reset, update, get speed() { return speedS; } };
+  /**
+   * A foot is put down where something else placed it (a captured stroke's own footwork): planted
+   * there, so the stepper carries on from that spot instead of sliding back to where it was.
+   */
+  function adopt(side, x, z, yaw) {
+    const f = feet[side];
+    f.x = x; f.z = z; f.yaw = yaw; f.y = 0; f.pitch = 0;
+    f.sx = x; f.sz = z; f.syaw = yaw; f.tx = x; f.tz = z; f.tyaw = yaw;
+    f.planted = true; f.u = 0; f.hop = false;
+  }
+  return { feet, state, reset, update, adopt, get speed() { return speedS; } };
 }

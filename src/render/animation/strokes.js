@@ -187,7 +187,11 @@ export const STANCES = Object.freeze({
 });
 
 const CHANNELS_V = ['g', 'a', 'n'];
-const CHANNELS_S = ['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz'];
+const CHANNELS_S = ['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz', 'fry', 'fly', 'frp', 'flp', 'fw'];
+// Captured feet (optional): fr / fl = the racket-side and the other ankle over the stance (x right,
+// height above a flat foot, z forward, m), fry / fly toe yaw (rad, + to the right), frp / flp heel
+// raise (rad), fw 0..1 how much the legs are the captured ones (0: the stepper's own feet).
+const CHANNELS_F = ['fr', 'fl'];
 
 function catmull(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
@@ -196,7 +200,7 @@ function catmull(p0, p1, p2, p3, t) {
 
 /** Fresh output object for sampleStroke. */
 export function strokeSample() {
-  return { g: [0, 0, 0], a: [0, 1, 0], n: [0, 0, 1], turn: 0, hip: 0, crouch: 0, lean: 0, jump: 0, sx: 0, sz: 0, off: [0, 0, 0], offThroat: 1 };
+  return { g: [0, 0, 0], a: [0, 1, 0], n: [0, 0, 1], turn: 0, hip: 0, crouch: 0, lean: 0, jump: 0, sx: 0, sz: 0, off: [0, 0, 0], offThroat: 1, fr: [0, 0, 0], fl: [0, 0, 0], fry: 0, fly: 0, frp: 0, flp: 0, fw: 0 };
 }
 
 /**
@@ -216,6 +220,14 @@ export function sampleStroke(keys, phase, out) {
     for (let j = 0; j < 3; j++) o[j] = catmull(k0[c][j], k1[c][j], k2[c][j], k3[c][j], t);
   }
   for (const c of CHANNELS_S) out[c] = catmull(k0[c] ?? 0, k1[c] ?? 0, k2[c] ?? 0, k3[c] ?? 0, t);
+  if (k1.fr && k2.fr) {
+    const a0 = k0.fr ? k0 : k1, a3 = k3.fr ? k3 : k2;
+    for (const c of CHANNELS_F) {
+      const o = out[c];
+      for (let j = 0; j < 3; j++) o[j] = catmull(a0[c][j], k1[c][j], k2[c][j], a3[c][j], t);
+    }
+    out.fw = Math.min(1, Math.max(0, out.fw));
+  } else out.fw = 0;
   normalize3(out.a);
   // n ⟂ a
   const d = out.n[0] * out.a[0] + out.n[1] * out.a[1] + out.n[2] * out.a[2];
@@ -247,6 +259,6 @@ export function readySample(out = strokeSample()) {
   const d = out.n[0] * out.a[0] + out.n[1] * out.a[1] + out.n[2] * out.a[2];
   out.n[0] -= out.a[0] * d; out.n[1] -= out.a[1] * d; out.n[2] -= out.a[2] * d;
   normalize3(out.n);
-  out.turn = 0; out.hip = 0; out.crouch = READY.crouch; out.lean = READY.lean; out.jump = 0; out.sx = 0; out.sz = 0; out.offThroat = 1;
+  out.turn = 0; out.hip = 0; out.crouch = READY.crouch; out.lean = READY.lean; out.jump = 0; out.sx = 0; out.sz = 0; out.offThroat = 1; out.fw = 0; out.fry = 0; out.fly = 0; out.frp = 0; out.flp = 0;
   return out;
 }

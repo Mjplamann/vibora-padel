@@ -55,8 +55,11 @@ for (const [setName, set] of Object.entries(out)) {
       let g = gapAt(name, k.p, keys, styleIndex);
       worst0 = Math.max(worst0, Math.hypot(...g));
       for (let it = 0; it < 5 && Math.hypot(...g) > 0.012; it++) {
+        const sx0 = k.sx, sz0 = k.sz;
         k.sx = +(k.sx + g[0] * 0.9).toFixed(3); k.sz = +(k.sz + g[2] * 0.9).toFixed(3);
         const lim = Math.hypot(k.sx, k.sz); if (lim > 0.7) { k.sx = +(k.sx * 0.7 / lim).toFixed(3); k.sz = +(k.sz * 0.7 / lim).toFixed(3); }
+        // The captured feet go with the hips: the legs keep the captured player's own shape.
+        if (k.fr) for (const f of [k.fr, k.fl]) { f[0] = +(f[0] + k.sx - sx0).toFixed(3); f[2] = +(f[2] + k.sz - sz0).toFixed(3); }
         if (it >= 1 && Math.abs(g[1]) > 0.012) k.g[1] = +(k.g[1] - g[1] * 0.9).toFixed(3);
         g = gapAt(name, k.p, keys, styleIndex);
       }

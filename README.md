@@ -66,6 +66,11 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Captured legs.** Through a captured swing or reaction the legs are now the captured player's
+  own: the step into the ball, the lunge, the wide low stance of a cut backhand, the scissor
+  kick of a smash with both feet off the ground. The game's foot-planting takes over again from
+  wherever the swing leaves the feet, and a foot in the air no longer jumps when its stance
+  changes mid-step.
 - **Every athlete has their own swing, and reacts to the point.** The captured strokes now come
   in four playing styles (24 captured swings from both packs): each athlete swings one captured
   player's forehand, backhand, volleys and overheads, so the four people on court no longer move

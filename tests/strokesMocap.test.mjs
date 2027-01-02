@@ -91,3 +91,21 @@ test('captured reactions: several for a point won and a point lost, each a short
     }
   }
 });
+
+test('captured legs: strokes carry their own footwork, weighted in and out, and a smash leaves the ground', () => {
+  for (const [name, keys] of Object.values(MOCAP_STROKES).flatMap((set) => Object.entries(set))) {
+    assert.equal(keys[0].fw, 0); assert.equal(keys[keys.length - 1].fw, 0);
+    assert.ok(keys.some((k) => k.fw === 1), `${name}: the legs are fully the captured ones through the swing`);
+    for (const k of keys) {
+      assert.ok(k.fr.length === 3 && k.fl.length === 3 && k.fw >= 0 && k.fw <= 1);
+      assert.ok(k.fr[1] > -0.03 && k.fr[1] < 1.3 && k.fl[1] > -0.03 && k.fl[1] < 1.3, `${name}: foot height at p ${k.p}`);
+      // Each ankle stays within a leg's length of the hips (sx, sz), over the floor.
+      for (const f of [k.fr, k.fl]) assert.ok(Math.hypot(f[0] - k.sx, f[2] - k.sz) < 1.05, `${name}: foot ${Math.hypot(f[0] - k.sx, f[2] - k.sz).toFixed(2)} m from the hips at p ${k.p}`);
+      assert.ok(Math.abs(k.frp) <= 1.01 && Math.abs(k.flp) <= 1.01);
+    }
+  }
+  const s = sampleStroke(MOCAP_STROKES.captured.smash, contactPhase('smash'), strokeSample());
+  assert.ok(s.fw > 0.99 && Math.min(s.fr[1], s.fl[1]) > 0.05, `both feet off the floor at the smash's contact (${s.fr[1].toFixed(2)}, ${s.fl[1].toFixed(2)})`);
+  // An authored stroke has no captured legs.
+  assert.equal(sampleStroke(AUTHORED_STROKES.forehand, 0.5, strokeSample()).fw, 0);
+});
