@@ -516,8 +516,10 @@ function buildSpectators(q, haze) {
     for (const p of CLUB_NEAR) add(p.x, 0, p.z, p.seated);
   }
   add(-19.4, 0, 1.2, true);
-  add(-2.6, 0, HALL.zMin + 3.0, false, { lit: 0.75 }); add(-1.9, 0, HALL.zMin + 3.15, false, { lit: 0.75 });
-  add(1.4, 0, HALL.zMin + 3.05, false, { lit: 0.75 }); add(3.3, 0, HALL.zMin + 2.95, false, { lit: 0.75 });
+  // The people at the bar stand off to the sides of the court, never straight behind the far end:
+  // from the near baseline a standing figure behind the glass reads as a fifth player on court.
+  add(-7.6, 0, HALL.zMin + 3.0, false, { lit: 0.75 }); add(-6.9, 0, HALL.zMin + 3.15, false, { lit: 0.75 });
+  add(6.8, 0, HALL.zMin + 3.05, false, { lit: 0.75 }); add(7.9, 0, HALL.zMin + 2.95, false, { lit: 0.75 });
   return createCrowd({
     people, msaa: q.msaa > 0, name: 'club-spectators', light: 0xfff2e6, lightK: 1.25,
     keyDir: { x: 0.1, y: 1, z: 0.35 }, key: 0.75, sky: 0xc9ccd2, ground: 0x46556e, hemiK: 0.45, haze,
