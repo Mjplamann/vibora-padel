@@ -1,6 +1,7 @@
 // One-call integration of glasses mode into the app (main.js): creates the controller with the
 // stereo renderer, keeps stage.app.xr in sync (stage.setXR), the recentre keys, the per-frame
 // play context and viewpoint offset, the stereo HUD feed, the Settings / Help panels and the
+// ?xrpitch=-50 / ?xrsweep=0: the simulated head looks down 50 degrees / holds still (checks).
 // URL flags ?glasses=1 (glasses mode for this visit) and ?xrsim=1|legacy (a simulated pair of
 // glasses sweeping the head ±25°, for demos and tests without the hardware).
 import { createGlasses } from './glasses.js';
@@ -25,7 +26,10 @@ export function installGlasses({ stage, settings, storage = null, uiRoot = null,
   let sim = null;
   let hid;
   if (simKind === '1' || simKind === 'v2' || simKind === 'legacy') {
-    sim = createSimulatedGlasses({ protocol: simKind === 'legacy' ? 'legacy' : 'v2', pose: yawSweep({ amplitudeDeg: 25, periodMs: 6000, t0: performance.now() }) });
+    // The simulated head looks level for 8 s (the view centres on that), then tilts by ?xrpitch.
+    const t0 = performance.now(), amp = Number(qs.get('xrsweep') ?? 25) || 0, tilt = Number(qs.get('xrpitch')) || 0;
+    const level = yawSweep({ amplitudeDeg: amp, periodMs: 6000, t0 }), tilted = yawSweep({ amplitudeDeg: amp, pitchDeg: tilt, periodMs: 6000, t0 });
+    sim = createSimulatedGlasses({ protocol: simKind === 'legacy' ? 'legacy' : 'v2', pose: (t) => (tilt && t - t0 > (Number(qs.get('xrtiltat')) || 8) * 1000 ? tilted(t) : level(t)) });
     sim.start(120);
     hid = sim.hid;
   }

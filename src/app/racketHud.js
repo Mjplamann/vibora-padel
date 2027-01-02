@@ -42,12 +42,24 @@ export function aimWords(aim) {
   };
 }
 
+/** 'SWING <b>38</b> · BALL <b>55 km/h</b> · UP <b>12°</b>' for a measured stroke, or null. */
+export function lastSwingText(p) {
+  const th = p && p.shot && p.shot.timingHit;
+  const r = th && th.real;
+  if (!r || !Number.isFinite(r.headKmh)) return null;
+  const kmh = Number.isFinite(p.kmh) ? p.kmh : null;
+  const up = Number.isFinite(r.launchDeg) ? Math.round(r.launchDeg) : null;
+  return `SWING <b>${Math.round(r.headKmh)}</b>${kmh !== null ? ` · BALL <b>${Math.round(kmh)} km/h</b>` : ''}${up !== null ? ` · ${up >= 0 ? 'UP' : 'DOWN'} <b>${Math.abs(up)}°</b>` : ''}`;
+}
+
 const CSS = `
 .vrk{position:fixed;right:14px;bottom:52px;z-index:89;width:230px;border-radius:14px;overflow:hidden;background:rgba(8,12,20,.78);border:2px solid #26344d;box-shadow:0 6px 18px rgba(0,0,0,.45);font:700 12px/1.2 system-ui,-apple-system,sans-serif;color:#e6ecf5;pointer-events:none}
 .vrk[hidden]{display:none}
 .vrk canvas{display:block;width:230px;height:230px}
 .vrk-words{display:flex;justify-content:space-between;padding:6px 10px 8px;letter-spacing:.04em}
 .vrk-words b{color:#ffb15c}
+.vrk-last{padding:0 10px 9px;font-weight:600;font-size:11px;color:#aebbd0;letter-spacing:.02em;min-height:14px}
+.vrk-last b{color:#fff}
 html.xr-stereo .vrk{visibility:hidden !important}
 `;
 
@@ -58,13 +70,13 @@ export function createRacketHud({ doc = globalThis.document, size = 230 } = {}) 
   const el = doc.createElement('div');
   el.className = 'vrk';
   el.hidden = true;
-  el.innerHTML = '<canvas></canvas><div class="vrk-words"><span>FACE <b class="vrk-face">FLAT</b></span><span>AIM <b class="vrk-aim">STRAIGHT</b></span></div>';
+  el.innerHTML = '<canvas></canvas><div class="vrk-words"><span>FACE <b class="vrk-face">FLAT</b></span><span>AIM <b class="vrk-aim">STRAIGHT</b></span></div><div class="vrk-last"></div>';
   doc.body.append(el);
   const cv = el.querySelector('canvas');
   const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   cv.width = size * dpr; cv.height = size * dpr;
   const g = cv.getContext('2d');
-  const faceEl = el.querySelector('.vrk-face'), aimEl = el.querySelector('.vrk-aim');
+  const faceEl = el.querySelector('.vrk-face'), aimEl = el.querySelector('.vrk-aim'), lastEl = el.querySelector('.vrk-last');
   const V = { cx: size / 2, cy: size * 0.58, k: size * 0.95 };
   let lastWords = '';
 
@@ -121,6 +133,14 @@ export function createRacketHud({ doc = globalThis.document, size = 230 } = {}) 
       g.beginPath(); g.arc(c.x + dx * q, c.y + dy * q, 6, 0, Math.PI * 2); g.fill();
       const w = aimWords(aim);
       if (w.face + w.aim !== lastWords) { faceEl.textContent = w.face; aimEl.textContent = w.aim; lastWords = w.face + w.aim; }
+    },
+    /**
+     * The stroke just played ('player:hit' { kmh, shot }): how fast the racket was swung, how fast
+     * the ball left and how steeply, so the player can see what their swing did.
+     */
+    hit(p) {
+      const t = lastSwingText(p);
+      if (t) lastEl.innerHTML = t;
     },
     hide() { el.hidden = true; },
     dispose() { el.remove(); style.remove(); },

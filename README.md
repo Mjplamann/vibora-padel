@@ -66,6 +66,17 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **How hard you swing is how fast the ball goes.** A Joy-Con turns on the wrist far more freely
+  than a racket, and the game used to take how fast it turned for how hard it was swung: a flick of
+  the wrist drove the ball at 80 to 130 km/h. The head's speed now comes from how fast the hand
+  itself travels (the pull along the arc over the turning rate), so a flick is a soft ball
+  (25 to 50 km/h) and an arm swing a firm one (50 to 120 km/h). `?pace=1.2` trims it for your arm.
+- **The face sets the launch.** The tilt of the face is read against gravity, which does not drift,
+  and is no longer learned away after a few swings: open the face and the ball keeps going up. The
+  racket view shows the last stroke: SWING 38 · BALL 55 km/h · UP 12°.
+- **Looking down in first person shows the court.** With a racket in the hand the body drawn below
+  your eyes is a guess, and it filled the view when you looked down to serve. It is now a light
+  veil (`?fpbody=0` hides it, `?fpbody=1` makes it solid again).
 - **You choose forehand or backhand.** With a Joy-Con (and the camera), the side you set up on is
   the side played: the racket taken back across your body, a step that leaves the ball on your
   other side, or your shoulders turned to it. Before, the game picked the nearer side by itself and

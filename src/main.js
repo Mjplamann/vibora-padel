@@ -252,6 +252,11 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
   const isServing = () => !!(game && game.world && game.world.timing && game.world.timing.plan && game.world.timing.plan.serve);
   Promise.all([import('./app/padHost.js'), import('./input/joycon.js')]).then(([{ createPadHost }, { createJoyConRacket }]) => {
     pad = createPadHost({ onEvent, isServing });
+    // First person with a racket in the hand: the drawn body below the eye is a guess (no camera on
+    // the player's legs), so it is a light veil and never hides the ball. ?fpbody=0..1 sets it.
+    const fpb = parseFloat(new URLSearchParams(location.search).get('fpbody'));
+    const veil = (n = 0) => { if (stage && stage.fpBody && stage.fpBody.setCover) stage.fpBody.setCover(Number.isFinite(fpb) ? fpb : 0.22); else if (n < 40) setTimeout(() => veil(n + 1), 300); };
+    veil();
     pad.start();
     // Joy-Con racket (input/joycon.js): Chrome and Edge only (WebHID).
     // ?jcup=-1 / ?jcside=-1: a stick whose up / down or left / right shows reversed.
@@ -260,6 +265,8 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
     if (rq.has('real') && Number.isFinite(parseFloat(rq.get('real')))) mobile.controller.realBlend = 1 - parseFloat(rq.get('real'));
     joycon = createJoyConRacket({
       onEvent, isServing, flipUp: rq.get('jcup') === '-1', flipSide: rq.get('jcside') === '-1',
+      // ?pace=1.2: this player's swings count 20% faster (0.5 .. 2).
+      paceScale: Math.min(2, Math.max(0.5, parseFloat(rq.get('pace')) || 1)),
       onState: (st) => {
         const first = !!st.connected && !jcWasOn;
         jcWasOn = !!st.connected;
@@ -500,7 +507,7 @@ function startGame(spec, { attract = false } = {}) {
     hitStop: attract ? null : hitStop,
     nowMs: () => performance.now(),
     pad: attract ? null : {
-      hit: (p) => { if (pad) pad.hit(p); if (joycon) joycon.hit(p); },
+      hit: (p) => { if (pad) pad.hit(p); if (joycon) joycon.hit(p); if (racketHud) racketHud.hit(p); },
       miss: () => { if (pad) pad.miss(); if (joycon) joycon.miss(); },
       point: (won) => { if (pad) pad.point(won); if (joycon) joycon.point(won); },
     },

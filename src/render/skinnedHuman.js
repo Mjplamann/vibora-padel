@@ -140,6 +140,8 @@ const FP_DISCARD = `#include <clipping_planes_fragment>
 	if ( vHumanPart > 0.5 ) discard;
 	float fpFade = min( smoothstep( fpNear, fpFar, fpEyeY - vHumanWorldY ), smoothstep( 0.1, 0.16, length( vViewPosition ) ) );
 	float fpDither = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+	// fpCover < 1: the whole body is a see-through veil (a body that is not the player's own tracked one must not hide the ball).
+	fpFade *= fpCover;
 	if ( fpFade < 0.999 && fpFade <= fpDither ) discard;`;
 
 function shadowOnlyMaterial() {
@@ -172,17 +174,19 @@ export function createHumanMaterial({ fp = false, shadowOnly = false } = {}) {
   m.userData.fpNear = { value: 0.14 };
   m.userData.fpFar = { value: 0.24 };
   m.userData.fpEyeY = { value: 1e4 };
+  m.userData.fpCover = { value: 1 };
   if (fp) m.side = THREE.DoubleSide;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.fpNear = m.userData.fpNear;
     shader.uniforms.fpFar = m.userData.fpFar;
     shader.uniforms.fpEyeY = m.userData.fpEyeY;
+    shader.uniforms.fpCover = m.userData.fpCover;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 surf;\nattribute float part;\nvarying vec3 vHumanSurf;\nvarying float vHumanPart;\nvarying float vHumanWorldY;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvHumanSurf = surf;\n\tvHumanPart = part;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n\tvHumanWorldY = ( modelMatrix * vec4( transformed, 1.0 ) ).y;');
     let fs = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHumanSurf;\nvarying float vHumanPart;\nvarying float vHumanWorldY;\nuniform float fpNear;\nuniform float fpFar;\nuniform float fpEyeY;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHumanSurf;\nvarying float vHumanPart;\nvarying float vHumanWorldY;\nuniform float fpNear;\nuniform float fpFar;\nuniform float fpEyeY;\nuniform float fpCover;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vHumanSurf.x;')
       .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP_TANGENTSPACE
 	vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
@@ -258,6 +262,7 @@ export function createRealHumanMaterial(lib, { fp = false } = {}) {
   m.userData.fpNear = { value: 0.14 };
   m.userData.fpFar = { value: 0.24 };
   m.userData.fpEyeY = { value: 1e4 };
+  m.userData.fpCover = { value: 1 };
   const U = {
     tHair: { value: lib.textures.hair }, tPores: { value: det.pores }, tWrinkle: { value: det.wrinkles },
     uDetail: { value: new THREE.Vector4(REAL_LOOK.knitRepeat, REAL_LOOK.poreRepeat, REAL_LOOK.wrinkleRepeat, 0) },
@@ -266,7 +271,7 @@ export function createRealHumanMaterial(lib, { fp = false } = {}) {
   m.userData.uniforms = U;
   if (fp) m.side = THREE.DoubleSide;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, U, { fpNear: m.userData.fpNear, fpFar: m.userData.fpFar, fpEyeY: m.userData.fpEyeY });
+    Object.assign(shader.uniforms, U, { fpNear: m.userData.fpNear, fpFar: m.userData.fpFar, fpEyeY: m.userData.fpEyeY, fpCover: m.userData.fpCover });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec3 surf;
@@ -289,7 +294,7 @@ varying float vHumanMode;
 varying float vHumanAO;
 uniform float fpNear;
 uniform float fpFar;
-uniform float fpEyeY;
+uniform float fpEyeY;\nuniform float fpCover;
 uniform sampler2D tHair;
 uniform sampler2D tPores;
 uniform sampler2D tWrinkle;

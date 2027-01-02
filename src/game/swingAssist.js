@@ -1089,7 +1089,7 @@ export function timingAnalysis(world, ball, contact, t, extra, ctx, isServe) {
     const oh = type === 'smash' || type === 'bandeja' || type === 'vibora';
     const elSafe = Math.atan2(vOut.y, Math.hypot(vOut.x, vOut.z));
     const phys = calibratedStrike({
-      pos: C, vIn, spinIn, rate: rs.rate, quality: q, k, aimAz: Math.atan2(vOut.x, -vOut.z),
+      pos: C, vIn, spinIn, rate: rs.rate, speed: rs.speed, quality: q, k, aimAz: Math.atan2(vOut.x, -vOut.z),
       dAz: rs.dAz, dEl: rs.dEl, dPath: rs.dPath, dSkew: rs.dSkew, judge: (v, sp) => landingOf(C, v, sp, world.court),
       // A volley is a short block: a level, slightly downward path under a face a little more open.
       ...(oh ? { faceEl: elSafe, pathEl: elSafe, spinRef: spin } : type === 'volley' ? { faceEl: naturalLoft(C.y, k) + REAL.volleyOpen, pathEl: REAL.volleyPath } : null),
@@ -1105,6 +1105,7 @@ export function timingAnalysis(world, ball, contact, t, extra, ctx, isServe) {
       side = sc.side;
       realInfo = {
         headKmh: phys.headSpeed * 3.6, blend: w, own: fit.first, fitSteps: fit.steps,
+        launchDeg: (Math.atan2(vOut.y, Math.hypot(vOut.x, vOut.z)) * 180) / Math.PI,
         // This swing against the player's usual one (deg): heading (+ = later, to the right), face (+ = more open), path (+ = steeper up).
         turnDeg: (rs.dAz * 180) / Math.PI, faceDeg: (rs.dEl * 180) / Math.PI, pathDeg: (rs.dPath * 180) / Math.PI,
       };

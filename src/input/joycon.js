@@ -33,10 +33,53 @@ export const JOYCON = Object.freeze({
   stickDead: 0.18,
   /** A second stick takes the racket over only after the first has not swung for this long (ms). */
   handoverMs: 6000,
+  /**
+   * Head speed of a swing (swingHeadSpeed). A stick turns about the wrist far more freely than a
+   * racket, so how fast it turns says little about how hard it was swung; how fast the hand itself
+   * travels does. The hand's speed is the pull along the arc over the turning rate (a = w v), the
+   * head adds the turn times the racket beyond the hand (headLen m), of which a 50 g stick's free
+   * flick counts for wristShare. armGain makes up for the part of the pull that gravity hides.
+   * The accelerometer stops at accelClip g: past it the hand is taken to swing on an arc of at
+   * least clipArc m.
+   */
+  headLen: 0.36, wristShare: 0.55, armGain: 1.1, accelClip: 7.8, clipArc: 0.6,
+  /** Head speed (m/s) of the softest and of a full stroke (effort 0.1 .. 1). */
+  softHead: 3.5, fullHead: 17,
 });
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hyp = (v) => Math.hypot(v[0], v[1], v[2]);
+
+/**
+ * The racket head's speed (m/s) in a swing, from the IMU frames around its peak.
+ * @param {Array<{ t: number, a: number[], w: number[] }>} frames acceleration (g), angular velocity (deg/s)
+ * @param {number} tPeak time of the swing's peak (same clock as frames[].t, ms)
+ * @param {{ scale?: number }} [o] scale: the player's own trim of the pace (?pace=)
+ * @returns {{ head: number, hand: number, turn: number, clipped: boolean }|null} m/s, m/s, rad/s
+ */
+export function swingHeadSpeed(frames, tPeak, { scale = 1 } = {}) {
+  const near = frames.filter((f) => Math.abs(f.t - tPeak) <= 12);
+  if (!near.length) return null;
+  let w = 0, a = 0, clipped = false;
+  for (const f of near) {
+    w += hyp(f.w);
+    const g = hyp(f.a);
+    a += Math.sqrt(Math.max(0, g * g - 1)); // the pull along the arc, gravity's share taken out
+    if (f.a.some((x) => Math.abs(x) >= JOYCON.accelClip)) clipped = true;
+  }
+  const turn = ((w / near.length) * Math.PI) / 180;
+  if (!(turn > 1)) return null;
+  let hand = (((a / near.length) * 9.81) / turn) * JOYCON.armGain;
+  if (clipped) hand = Math.max(hand, turn * JOYCON.clipArc);
+  const head = (hand + turn * JOYCON.headLen * JOYCON.wristShare) * (Number.isFinite(scale) && scale > 0 ? scale : 1);
+  return { head: Math.min(32, head), hand, turn, clipped };
+}
+
+/** Effort 0.1 .. 1 of a swing's head speed (m/s). */
+export function effortOfHead(v) {
+  if (!Number.isFinite(v)) return 0.1;
+  return clamp(0.1 + 0.9 * ((v - JOYCON.softHead) / (JOYCON.fullHead - JOYCON.softHead)), 0.1, 1);
+}
 const unit = (v) => { const n = hyp(v) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -211,7 +254,7 @@ const vec = (a) => ({ x: a[0], y: a[1], z: a[2] });
  *   ({ x, y, active }), aim ({ axis, normal } in court axes, about 66 times a second) and
  *   recenter (the thumb stick pressed in: main.js re-centres where the player stands too).
  */
-export function createJoyConRacket({ onEvent, isServing = () => false, onState = () => {}, flipUp = false, flipSide = false } = {}) {
+export function createJoyConRacket({ onEvent, isServing = () => false, onState = () => {}, flipUp = false, flipSide = false, paceScale = 1 } = {}) {
   const hid = globalThis.navigator && navigator.hid;
   const stats = { connected: false, name: null, swings: 0, lastPeak: 0, reports: 0, sticks: 0, aim: null, stick: { x: 0, y: 0 } };
   const units = []; // one per connected stick
@@ -244,8 +287,18 @@ export function createJoyConRacket({ onEvent, isServing = () => false, onState =
       const t = now - (frames.length - 1 - i) * JOYCON.frameMs;
       u.frame.update(f.a, f.w, dt);
       const dir = u.aim.update(f.a, f.w, dt);
+      (u.recent || (u.recent = [])).push({ t, a: f.a, w: f.w });
+      if (u.recent.length > 160) u.recent.splice(0, 40);
       const sw = u.det.push({ t, rx: f.w[0], ry: f.w[1], rz: f.w[2], dir });
       if (!sw) return;
+      // How hard it was swung: the hand's own travel, not just how fast the stick turned.
+      const hs = swingHeadSpeed(u.recent, sw.tPeak, { scale: paceScale });
+      if (hs) {
+        sw.effort = effortOfHead(hs.head);
+        if (sw.real) sw.real.speed = hs.head;
+        stats.lastHead = Math.round(hs.head * 10) / 10;
+        stats.lastHand = Math.round(hs.hand * 10) / 10;
+      }
       // Which end is the head: in a swing the stick's own pull shows it (createHandleFrame).
       const hx = u.frame.handle ? u.frame.handle[0] : 0;
       if (Math.abs(hx) > 0.6) {

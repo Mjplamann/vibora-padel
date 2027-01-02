@@ -116,7 +116,9 @@ export const TOUCH = Object.freeze({
    * sit at most realFaceMax rad open or closed and the usual path between realPathMin and
    * realPathMax rad, so a face opened wide or a steep lift is never taken for the player's normal.
    */
-  realFaceMax: 0.15,
+  realFaceMax: 0.1,
+  /** How fast the usual face tilt and path follow the player's swings (against realHabitRate for the heading). */
+  realFaceRate: 0.03,
   realPathMin: 0,
   realPathMax: 0.35,
   /** The stick's twist turns the string face by at most liveRoll rad, at liveRollGain of its own turn. */
@@ -854,12 +856,16 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     }
     world.timing.real = {
       cPeak, rate: r.rate, blend: realBlend, side,
+      // The head's own speed (m/s) when the racket measures it (a Joy-Con's arc); else the turning rate stands in.
+      speed: Number.isFinite(r.speed) && r.speed > 0 ? r.speed : null,
       dAz: wrapA(m.az - H.az), dEl: m.el - H.el, dPath: m.path - H.path, dSkew: wrapA(m.skew - H.skew),
     };
     const k = TOUCH.realHabitRate;
     H.az += k * wrapA(m.az - H.az);
-    H.el += k * (m.el - H.el);
-    H.path += k * (m.path - H.path);
+    // The face's tilt and the path are read against gravity, which does not drift: the usual ones
+    // are learned slowly and kept near level, so opening the face keeps lifting the ball swing after swing.
+    H.el += TOUCH.realFaceRate * (m.el - H.el);
+    H.path += TOUCH.realFaceRate * (m.path - H.path);
     H.skew += k * wrapA(m.skew - H.skew);
     bound();
     H.n++;

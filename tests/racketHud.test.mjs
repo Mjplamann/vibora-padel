@@ -31,3 +31,12 @@ test('the picture: right is right, up is up, and further toward the net is small
   assert.ok(project({ x: 0, y: 0.2, z: 0 }, V).y < 100);
   assert.ok(project({ x: 0.2, y: 0, z: -0.4 }, V).x < project({ x: 0.2, y: 0, z: 0 }, V).x);
 });
+
+import { lastSwingText } from '../src/app/racketHud.js';
+
+test('the last stroke in words: swing, ball and launch, only for a measured swing', () => {
+  const t = lastSwingText({ kmh: 55.4, shot: { timingHit: { real: { headKmh: 38.2, launchDeg: 12.4 } } } });
+  assert.equal(t, 'SWING <b>38</b> · BALL <b>55 km/h</b> · UP <b>12°</b>');
+  assert.match(lastSwingText({ kmh: 90, shot: { timingHit: { real: { headKmh: 60, launchDeg: -6 } } } }), /DOWN <b>6°<\/b>$/);
+  assert.equal(lastSwingText({ kmh: 50, shot: { timingHit: {} } }), null);
+});

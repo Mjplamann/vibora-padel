@@ -272,6 +272,7 @@ export const FP_BODY_PITCH = -0.3;
  * @returns {{ root, human, update(player, dt, o), setKit(k), setHanded(h), setHeight(h), stats, pose }}
  */
 export function createFirstPersonBody({ handed = 'right', height = 1.75, kit = {} } = {}) {
+  let cover = 1; // how solid the visible body is (setCover)
   const human = createSkinnedHuman({ kit, handed, height, mode: 'fp' });
   const root = human.root;
   root.name = 'fp-body';
@@ -295,7 +296,7 @@ export function createFirstPersonBody({ handed = 'right', height = 1.75, kit = {
     if (m && m.userData.fpEyeY) m.userData.fpEyeY.value = eyeY;
     const vd = o.viewDir;
     const lookingDown = !vd || !Number.isFinite(vd.y) || Math.asin(Math.max(-1, Math.min(1, vd.y))) < FP_BODY_PITCH;
-    if (human.meshes[0]) human.meshes[0].visible = lookingDown;
+    if (human.meshes[0]) human.meshes[0].visible = lookingDown && cover > 0.01;
   }
 
   function setHanded(h) {
@@ -304,6 +305,7 @@ export function createFirstPersonBody({ handed = 'right', height = 1.75, kit = {
   }
   function retune() {
     const m = human.meshes[0] && human.meshes[0].material;
+    if (m && m.userData.fpCover) m.userData.fpCover.value = cover;
     if (m && m.userData.fpNear) {
       m.userData.fpNear.value = FP_BODY_FADE.near;
       m.userData.fpFar.value = FP_BODY_FADE.far;
@@ -317,6 +319,16 @@ export function createFirstPersonBody({ handed = 'right', height = 1.75, kit = {
     stats: poser.stats,
     pose: poser.pose,
     setKit(k) { human.setKit(k); retune(); },
+    /**
+     * How solid the visible body is, 0..1 (1 = solid). A body that is a guess (no camera on the
+     * player's own limbs: a Joy-Con racket) is drawn as a light veil so it never hides the ball.
+     */
+    setCover(v) {
+      cover = clamp(Number.isFinite(v) ? v : 1, 0, 1);
+      const m = human.meshes[0] && human.meshes[0].material;
+      if (m && m.userData.fpCover) m.userData.fpCover.value = cover;
+    },
+    get cover() { return cover; },
     setHanded,
     setHeight(h) { human.setHeight(h); },
     /** The visible (first-person) mesh and the shadow caster. */

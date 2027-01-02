@@ -1,3 +1,4 @@
+import { swingHeadSpeed, effortOfHead } from '../src/input/joycon.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JOYCON, parseImu, parseButtons, parseStick, createStickReader, encodeRumble, subcommand, createHandleFrame } from '../src/input/joycon.js';
@@ -146,7 +147,8 @@ function fakeStick(productId, clock) {
           if (n > 1e-9) q = qnorm(qmul(q, qaxis(wb.map((x) => x / n), n * D * 0.005)));
           const g = qrot(qconj(q), [0, 1, 0]);
           // In a swing the stick is pulled toward the hand: along -x here.
-          const a = fix([g[0] - Math.min(7, (n * D) ** 2 * 0.6 / 9.81), g[1], g[2]]), ww = fix(wb), o = 12 + i * 12;
+          // (the accelerometer reads up to 8 g)
+          const a = fix([g[0] - Math.min(8, (n * D) ** 2 * 0.6 / 9.81), g[1], g[2]]), ww = fix(wb), o = 12 + i * 12;
           a.forEach((x, k) => v.setInt16(o + k * 2, Math.round(x / JOYCON.accelScale), true));
           ww.forEach((x, k) => v.setInt16(o + 6 + k * 2, Math.round(x / JOYCON.gyroScale), true));
         }
@@ -263,4 +265,20 @@ test('joy-con racket: the stick is followed all the time, its swing aims, its th
     Object.defineProperty(globalThis, 'performance', realPerf);
     if (realNav) Object.defineProperty(globalThis, 'navigator', realNav); else delete globalThis.navigator;
   }
+});
+
+test('joy-con: how hard a swing was is how far the hand travelled, not how fast the stick turned', () => {
+  // The same turning rate on a wrist (8 cm arc) and on the arm (60 cm arc).
+  const at = (degs, r) => {
+    const w = (degs * Math.PI) / 180, g = Math.min(8, (w * w * r) / 9.81);
+    return swingHeadSpeed([-10, -5, 0, 5, 10].map((t) => ({ t, w: [0, 0, degs], a: [g, 1, 0] })), 0);
+  };
+  const flick = at(900, 0.08), arm = at(900, 0.6), easy = at(500, 0.6), fastFlick = at(1500, 0.09);
+  assert.ok(flick.head < 5.5 && arm.head > 11, `a flick ${flick.head.toFixed(1)} m/s, an arm swing ${arm.head.toFixed(1)} m/s at the same 900 deg/s`);
+  assert.ok(easy.head > flick.head * 1.4, 'an easy arm swing is more than a sharp flick');
+  assert.ok(fastFlick.head < arm.head, 'the fastest flick is less than a firm arm swing');
+  assert.ok(arm.clipped && !flick.clipped);
+  assert.ok(effortOfHead(flick.head) < 0.25 && effortOfHead(arm.head) > 0.55);
+  assert.ok(swingHeadSpeed([{ t: 0, w: [0, 0, 900], a: [2, 1, 0] }], 0, { scale: 1.5 }).head > swingHeadSpeed([{ t: 0, w: [0, 0, 900], a: [2, 1, 0] }], 0).head * 1.45, 'the pace trim scales it');
+  assert.equal(swingHeadSpeed([], 0), null);
 });

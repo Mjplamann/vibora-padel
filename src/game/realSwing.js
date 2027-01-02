@@ -69,7 +69,7 @@ export const REAL = Object.freeze({
    * the heading (early / late), the face's tilt and the path count for these shares.
    */
   gainAz: 0.6,
-  gainEl: 0.5,
+  gainEl: 0.7,
   gainPath: 0.7,
   /** How far a swing may differ from the player's usual one (rad): heading, face, path, and the path's heading against the face's. */
   devAz: 0.9,
@@ -85,7 +85,7 @@ export const REAL = Object.freeze({
    * into it, by assist level. The swing still sets the pace, the side and the shape; what is
    * forgiven is the last few degrees that a player on a court corrects by eye. Pro gets none.
    */
-  court: Object.freeze({ pro: 0.25, club: 0.6, rookie: 1 }),
+  court: Object.freeze({ pro: 0.25, club: 0.7, rookie: 1 }),
   /** Steps of courtFit: degrees up / down / sideways per try, the pace taken off when neither height works, tries. */
   fitEl: 2,
   fitAz: 3,
@@ -110,11 +110,12 @@ const _n = new Vec3(), _a = new Vec3(), _t = new Vec3();
  * }} o
  * @returns {{ vel: Vec3, spin: Vec3, headSpeed: number, info: object }|null} null: the strings did not meet the ball
  */
-export function realStrike({ pos, vIn, spinIn, head, rate, axis, normal, quality = 1, k = 1, lever = REAL.lever }) {
+export function realStrike({ pos, vIn, spinIn, head, rate, axis, normal, quality = 1, k = 1, lever = REAL.lever, speed = null }) {
   if (!head || !normal || !(rate > 0)) return null;
   const hl = Math.hypot(head.x, head.y, head.z), nl = Math.hypot(normal.x, normal.y, normal.z);
   if (!(hl > 1e-6) || !(nl > 1e-6)) return null;
-  const headSpeed = Math.min(REAL.maxHead, rate * D2R * lever * k);
+  // A measured head speed (m/s, a Joy-Con's own arc) is used as it is; otherwise the turning rate on the lever.
+  const headSpeed = Math.min(REAL.maxHead, Number.isFinite(speed) && speed > 0 ? speed : rate * D2R * lever * k);
   const pose = createRacketPose();
   _n.set(normal.x / nl, normal.y / nl, normal.z / nl);
   // The racket's long axis, square to the face (level across it when none is given).
@@ -290,11 +291,11 @@ export function dirOfAngles(az, el, out = new Vec3()) {
  * @returns {{ vel: Vec3, spin: Vec3, headSpeed: number, neutral: string }|null}
  *   the physical ball; neutral: where the usual swing itself would have gone before its calibration
  */
-export function calibratedStrike({ pos, vIn, spinIn, rate, quality = 1, k = 1, aimAz, dAz = 0, dEl = 0, dPath = 0, dSkew = 0, judge, faceEl = null, pathEl = null, spinRef = null }) {
+export function calibratedStrike({ pos, vIn, spinIn, rate, speed = null, quality = 1, k = 1, aimAz, dAz = 0, dEl = 0, dPath = 0, dSkew = 0, judge, faceEl = null, pathEl = null, spinRef = null }) {
   const loft = Number.isFinite(faceEl) ? faceEl : naturalLoft(pos.y, k);
   const path = Number.isFinite(pathEl) ? pathEl : REAL.pathDeg * D2R;
   const make = (a, e, p, sk) => realStrike({
-    pos, vIn, spinIn, rate, quality, k, axis: null,
+    pos, vIn, spinIn, rate, speed, quality, k, axis: null,
     normal: dirOfAngles(aimAz + a, loft + e, new Vec3()), head: dirOfAngles(aimAz + a + sk, path + p, new Vec3()),
   });
   const base = make(0, 0, 0, 0);
