@@ -125,6 +125,7 @@ let joycon = null;
 let bodyMove = null;
 let bodyCam = null;
 let bodyBusy = false;
+let jcWasOn = false;
 let bodyBtn = null;
 let glassesBtn = null;
 let stereoBtn = null;
@@ -187,6 +188,17 @@ async function startBodyTracking() {
   if (bodyBusy || !pad) return;
   bodyBusy = true;
   try {
+    // One camera and it is already following: the button turns it off (and it stays off next time).
+    if (bodyMove && tracking.camera && bodyBtn && bodyBtn.textContent.startsWith('CAMERA ON')) {
+      bodyMove = null;
+      mobile.controller.setBody(0, 0, false);
+      if (bodyCam) bodyCam.hide();
+      try { tracking.stop(); } catch { /* already stopped */ }
+      saveRacketSetup({ body: false });
+      bodyBtn.textContent = 'MOVE BY WHERE I STAND (CAMERA)';
+      pad.status('Camera off. The Joy-Con\'s thumb stick moves you.');
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw Object.assign(new Error('No camera API'), { name: window.isSecureContext ? 'Unsupported' : 'InsecureContext' });
     }
@@ -205,7 +217,7 @@ async function startBodyTracking() {
     bodyCam = bodyCam || createBodyCam();
     bodyCam.show(cam.stream);
     bodyCam.state('settle', 'Looking for you…');
-    if (bodyBtn) bodyBtn.textContent = cams.length > 1 ? 'USE THE NEXT CAMERA' : 'CAMERA ON';
+    if (bodyBtn) bodyBtn.textContent = cams.length > 1 ? 'USE THE NEXT CAMERA' : 'CAMERA ON (PRESS TO TURN OFF)';
     saveRacketSetup({ body: true });
     pad.status(`Camera on: ${cam.label || 'camera'}. Stand where you will play with your head and shoulders in the little picture. A step moves you; press the Joy-Con\'s thumb stick in to make where you stand the centre.`);
   } catch (err) {
@@ -223,6 +235,8 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
       if (xrBoot && xrBoot.glasses.enabled) xrBoot.glasses.recenter();
       return;
     }
+    // A Joy-Con button with the set-up card still up starts play (no mouse needed in the glasses).
+    if (e.type === 'tap' && e.id === 'joycon' && pad && pad.open) { pad.hide(); return; }
     mobile.inject(e);
   };
   const isServing = () => !!(game && game.world && game.world.timing && game.world.timing.plan && game.world.timing.plan.serve);
@@ -236,12 +250,20 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
     if (rq.has('real') && Number.isFinite(parseFloat(rq.get('real')))) mobile.controller.realBlend = 1 - parseFloat(rq.get('real'));
     joycon = createJoyConRacket({
       onEvent, isServing, flipUp: rq.get('jcup') === '-1', flipSide: rq.get('jcside') === '-1',
-      onState: (st) => pad.racket(!!st.connected, st.connected ? (st.sticks > 1 ? 'JOY-CONS: RACKET + MOVE' : 'JOY-CON RACKET: CONNECTED') : 'RACKET: NOT PAIRED',
-        st.connected
-          ? (st.sticks > 1
-            ? 'Two Joy-Cons: swing one, move with the other\'s thumb stick.'
-            : 'Joy-Con connected. The ball leaves the strings by your swing: swing faster for pace, earlier or later for direction, twist the face open to lift it, brush up for topspin. Thumb stick moves you; press it in to re-centre; any button serves.')
-          : st.error ? 'The Joy-Con did not answer. Pair it in Bluetooth settings, then try again.' : 'Joy-Con disconnected. Press a button on it, or connect again.'),
+      onState: (st) => {
+        const first = !!st.connected && !jcWasOn;
+        jcWasOn = !!st.connected;
+        pad.racket(!!st.connected, st.connected ? (st.sticks > 1 ? 'JOY-CONS: RACKET + MOVE' : 'JOY-CON RACKET: CONNECTED') : 'RACKET: NOT PAIRED',
+          st.connected
+            ? (st.sticks > 1
+              ? 'Two Joy-Cons: swing one, move with the other\'s thumb stick.'
+              : 'Joy-Con connected. The ball leaves the strings by your swing: swing faster for pace, earlier or later for direction, twist the face open to lift it, brush up for topspin. Thumb stick moves you; press it in to re-centre; any button serves.')
+            : st.error ? 'The Joy-Con did not answer. Pair it in Bluetooth settings, then try again.' : 'Joy-Con disconnected. Press a button on it, or connect again.',
+          { stay: true });
+        // One Joy-Con is the racket, so the camera moves you: it comes on with the Joy-Con unless it
+        // was turned off (?body=0, or the camera button pressed again). A second Joy-Con moves you instead.
+        if (first && st.sticks <= 1 && !bodyMove && rq.get('body') !== '0' && racketSetup().body !== false) setTimeout(() => { if (!bodyMove) startBodyTracking(); }, 1000);
+      },
     });
     if (joycon.supported) {
       pad.addButton('CONNECT A JOY-CON', 'Pair it in the Mac\'s Bluetooth settings first (hold the small round button on its rail). A second Joy-Con in your other hand moves you: connect it the same way.', () => joycon.connect());

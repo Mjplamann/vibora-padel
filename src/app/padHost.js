@@ -157,13 +157,19 @@ export function createPadHost({ onEvent, isServing = () => false, describe = des
     },
     status: setStatus,
     /** Another racket paired (true) or left (false): the pill and the card follow. */
-    racket(on, label, message) {
+    racket(on, label, message, { stay = false } = {}) {
       pill.classList.toggle('off', !on);
       pill.textContent = label;
       if (message) setStatus(message);
-      if (on) setTimeout(() => { el.hidden = true; }, 900);
+      // stay: the card has more to set up (the camera that follows you, glasses), so it waits for
+      // the player to start instead of closing under their hand.
+      if (on && stay) { el.hidden = false; el.querySelector('.vpad-skip').textContent = 'START PLAYING (OR PRESS A JOY-CON BUTTON)'; }
+      else if (on) setTimeout(() => { el.hidden = true; }, 900);
       else if (!stats.connected) el.hidden = false;
     },
+    /** Is the card on screen. */
+    get open() { return !el.hidden; },
+    hide() { el.hidden = true; },
     async start() {
       try {
         await loadScript(new URL('vendor/peerjs/peerjs.min.js', location.href).href);

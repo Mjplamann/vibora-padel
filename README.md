@@ -66,6 +66,11 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Joy-Con racket: the camera that follows you comes on by itself.** Connecting a Joy-Con used to
+  close the set-up card a second later, taking the camera and glasses buttons with it. The card now
+  stays until you press START PLAYING or any Joy-Con button, and with one Joy-Con the camera that
+  moves you by where you stand starts on its own (press CAMERA ON to turn it off; `?body=0` keeps
+  it off).
 - **Captured running.** An athlete on the move now runs, backpedals and shuffles like the captured
   players: 27 movement loops from both packs (forward at three paces, back, sideways, diagonals),
   picked by the direction of travel and played by distance covered, with the planted foot pinned to
