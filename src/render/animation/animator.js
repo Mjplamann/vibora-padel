@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { BONES, LIMBS, handBindBasis } from '../humanModel.js';
 import { racketInHand, cradleInRacketMatrix } from '../handPose.js';
-import { STROKES, sampleStroke, strokeSample, readySample, strokeFamily, STANCES, contactPhase, strokeVariant, reactionVariant } from './strokes.js';
+import { STROKES, sampleStroke, strokeSample, readySample, strokeFamily, STANCES, contactPhase, strokeVariant, reactionVariant, loopFor } from './strokes.js';
 import { createStepper } from './stepper.js';
 import { envelope } from './director.js';
 
@@ -381,6 +381,15 @@ export function createActorAnimator(human) {
     arr[0] += (x - arr[0]) * w; arr[1] += (y - arr[1]) * w; arr[2] += (z - arr[2]) * w;
   }
   const react = strokeSample();
+  // Movement loops (strokes.js loopFor): captured running and shuffling while the athlete moves.
+  const loopS = strokeSample();
+  let loopW = 0, loopPh = 0, loopCur = null, feetRot = 0, loopOn = false, loopWant = false;
+  // A loop's planted foot is pinned to the floor where it landed; the pin's offset from the captured
+  // place eases out while the foot is in the air.
+  const mkPin = () => ({ on: false, x: 0, z: 0, ox: 0, oz: 0, oy: 0, wx: 0, wy: 0, wz: 0, has: false });
+  const pin = { R: mkPin(), L: mkPin() };
+  let loopHold = 0, loopSwitched = false;
+  const PIN_MAX = 0.27;
   function gesture(kind, w, t, at = 0) {
     if (w <= 0) return;
     // A captured reaction (strokes.js reactionVariant): this athlete's own, a different one each point.
@@ -536,10 +545,73 @@ export function createActorAnimator(human) {
       tgt.crouch = Math.min(1, tgt.crouch + 0.25 * land);
     }
 
+    // Moving without a swing: the legs, arms and torso of a captured run or shuffle in the
+    // direction of travel, paced to the ground speed so the feet hold the floor.
+    // On above a jog, off below a walk (the procedural steps handle small adjustments better), and
+    // never half on for long: a half-blended foot belongs to neither and skates.
+    loopWant = !stroke && !servePrep && !hop && speed > (loopWant ? 0.7 : 0.95);
+    const loopT = loopWant ? 1 : 0;
+    loopW = initialized ? clamp(loopW + (loopT ? 1 : -1) * dt / 0.14, 0, 1) : loopT;
+    feetRot = 0; loopOn = false;
+    if (loopW > 0.02) {
+      const h = yawS + runTurn, hs = Math.sin(h), hc = Math.cos(h);
+      // One loop is kept for a few steps: hopping between two makes the legs stutter.
+      const vr = (vx * -hc + vz * hs) * mir, vf = vx * hs + vz * hc;
+      loopHold -= dt;
+      const off = loopCur ? (vr * loopCur.v[0] + vf * loopCur.v[1]) / (speed * loopCur.speed) < 0.35 || speed > loopCur.speed * 1.9 || speed < loopCur.speed * 0.45 : true;
+      const lp = loopCur && loopHold > 0 && !off ? loopCur : loopFor(vr, vf, loopCur);
+      if (lp) {
+        if (lp !== loopCur) {
+          loopSwitched = !!loopCur; loopHold = 0.45;
+          if (loopCur) {
+            // Join the new loop at the moment of its stride that looks most like this one.
+            let bestC = Infinity, bestP = loopPh;
+            for (let q = 0; q < 24; q++) {
+              sampleStroke(lp.keys, q / 24, loopS);
+              let c = 0;
+              for (let j = 0; j < 3; j++) c += (loopS.fr[j] - cur.fr[j]) ** 2 + (loopS.fl[j] - cur.fl[j]) ** 2;
+              if (pin.R.on !== pin.L.on) {
+                const rk = mir > 0 ? pin.R.on : pin.L.on; // is the racket-side foot the planted one
+                if ((loopS.frd > 0.5) !== rk) c += 0.08;
+                if ((loopS.fld > 0.5) === rk) c += 0.08;
+              }
+              if (c < bestC) { bestC = c; bestP = q / 24; }
+            }
+            loopPh = bestP;
+          }
+        }
+        loopCur = lp;
+        // Played by distance covered: the loop is retimed to a steady ground pace, so its planted
+        // foot passes under the hips exactly as fast as the body moves.
+        loopPh = (loopPh + (dt * clamp((vr * lp.v[0] + vf * lp.v[1]) / (lp.speed * lp.speed), 0.5, 1.8)) / lp.T) % 1;
+        sampleStroke(lp.keys, loopPh, loopS);
+        const w = loopW;
+        for (let j = 0; j < 3; j++) {
+          tgt.g[j] += (loopS.g[j] - tgt.g[j]) * w; tgt.a[j] += (loopS.a[j] - tgt.a[j]) * w;
+          tgt.n[j] += (loopS.n[j] - tgt.n[j]) * w; tgt.off[j] += (loopS.off[j] - tgt.off[j]) * w;
+          tgt.fr[j] = loopS.fr[j]; tgt.fl[j] = loopS.fl[j];
+        }
+        tgt.offThroat *= 1 - w;
+        tgt.turn += (loopS.turn - tgt.turn) * w; tgt.hip += (loopS.hip - tgt.hip) * w;
+        tgt.crouch += (loopS.crouch - tgt.crouch) * w; tgt.lean += (loopS.lean - tgt.lean) * w;
+        tgt.fry = loopS.fry; tgt.fly = loopS.fly; tgt.frp = loopS.frp; tgt.flp = loopS.flp;
+        tgt.fw = Math.max(tgt.fw, w);
+        loopOn = true;
+        feetRot = runTurn; // the loop is in the heading of the hips (a crossover run turns them)
+      }
+    } else { loopCur = null; loopHold = 0; }
+
     lastStroke = stroke;
     lastPhase = stroke ? phase : 0;
     const k = initialized ? 1 - Math.exp(-lam * dt) : 1;
     blendToward(tgt, k);
+    // A loop's feet are followed exactly: smoothing would shorten the stride and the feet would skate.
+    if (loopCur && loopW > 0.02) {
+      const w = loopW;
+      for (let j = 0; j < 3; j++) { cur.fr[j] += (loopS.fr[j] - cur.fr[j]) * w; cur.fl[j] += (loopS.fl[j] - cur.fl[j]) * w; }
+      cur.fry += (loopS.fry - cur.fry) * w; cur.fly += (loopS.fly - cur.fly) * w;
+      cur.frp += (loopS.frp - cur.frp) * w; cur.flp += (loopS.flp - cur.flp) * w;
+    }
     curOffW += (tgt.offThroat - curOffW) * (initialized ? 1 - Math.exp(-14 * dt) : 1);
     // Racket axis / normal stay unit and orthogonal.
     normalizeArr(cur.a);
@@ -744,14 +816,45 @@ export function createActorAnimator(human) {
         const racketSide = (side === 'R') === (mir > 0);
         const c = racketSide ? cur.fr : cur.fl;
         const cy = -mir * (racketSide ? cur.fry : cur.fly), cp = racketSide ? cur.frp : cur.flp;
-        const ax = -mir * c[0] * bs, az = c[2] * bs;
+        let ax = -mir * c[0] * bs, az = c[2] * bs;
+        let cyw = cy;
+        if (feetRot) {
+          const rs = Math.sin(feetRot), rc = Math.cos(feetRot), x0 = ax;
+          ax = x0 * rc + az * rs; az = -x0 * rs + az * rc; cyw += feetRot;
+        }
+        const P = pin[side];
+        if (loopOn) {
+          vT.set(ax, 0, az);
+          solver.modelToWorld(vT, vU);
+          if (loopSwitched && P.has) {
+            // Another loop took over: each foot carries on from where it was drawn.
+            P.ox = P.wx - vU.x; P.oz = P.wz - vU.z; P.oy = P.wy - (limbs.ankleY + c[1] * bs);
+            if (P.on) { P.x = P.wx; P.z = P.wz; }
+          }
+          if ((racketSide ? loopS.frd : loopS.fld) > 0.5) {
+            if (!P.on) { P.on = true; P.x = vU.x + P.ox; P.z = vU.z + P.oz; }
+            P.ox = P.x - vU.x; P.oz = P.z - vU.z;
+            const od = Math.hypot(P.ox, P.oz);
+            // Too far from where the loop wants it: the foot is drawn in, quickly but never in a jump.
+            if (od > PIN_MAX) { const k = (PIN_MAX + (od - PIN_MAX) * Math.exp(-12 * dt)) / od; P.ox *= k; P.oz *= k; P.x = vU.x + P.ox; P.z = vU.z + P.oz; }
+          } else {
+            P.on = false;
+            const e = Math.exp(-16 * dt);
+            P.ox *= e; P.oz *= e;
+          }
+          P.oy *= Math.exp(-14 * dt);
+          vT.set(vU.x + P.ox * loopW, 0, vU.z + P.oz * loopW);
+          solver.toModel(vT, vU);
+          ax = vU.x; az = vU.z;
+        } else { P.on = false; P.ox = 0; P.oz = 0; P.oy = 0; P.has = false; }
         const dist = Math.hypot(ax - L.ankle.x, az - L.ankle.z);
         // A foot carried to its captured place is lifted on the way, like a step.
         const arc = 0.05 * bs * 4 * fw * (1 - fw) * Math.min(1, dist / 0.25);
         L.ankle.x += (ax - L.ankle.x) * fw;
         L.ankle.z += (az - L.ankle.z) * fw;
-        L.ankle.y += (limbs.ankleY + c[1] * bs - L.ankle.y) * fw + arc;
-        L.yaw += wrapPi(cy - L.yaw) * fw;
+        L.ankle.y += (limbs.ankleY + c[1] * bs + (loopOn ? P.oy * loopW : 0) - L.ankle.y) * fw + arc;
+        if (loopOn) { vT.copy(L.ankle); solver.modelToWorld(vT, vU); P.wx = vU.x; P.wz = vU.z; P.wy = L.ankle.y; P.has = true; }
+        L.yaw += wrapPi(cyw - L.yaw) * fw;
         L.pitch += (cp - L.pitch) * fw;
         L.pole.set(Math.sin(L.yaw) + sgn * 0.12, 0, Math.cos(L.yaw)).normalize();
         if (fw === 1) {
@@ -762,6 +865,7 @@ export function createActorAnimator(human) {
         }
       }
     }
+    loopSwitched = false;
     keepFeetReachable(T, limbs);
     solver.solve();
 
@@ -790,6 +894,8 @@ export function createActorAnimator(human) {
   }
 
   return {
+    /** What the movement loop is doing (checks and the motion viewer). */
+    get loop() { return loopOn ? { speed: loopCur.speed, v: loopCur.v, phase: loopPh, weight: loopW, plantedR: pin.R.on, plantedL: pin.L.on } : null; },
     update,
     solver,
     stepper,

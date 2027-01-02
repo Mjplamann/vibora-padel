@@ -52,7 +52,8 @@ Notes
 Stroke keys in `src/render/animation/strokesMocap.js` are derived from motion-capture clips of these
 packs (Motion Cast, purchased on Superhive under its Royalty Free license). The clips themselves are
 not part of this repository and may not be redistributed; only the derived keys (racket path, body
-turn, crouch, lean, off hand and hip travel, in this game's own stroke format) are included.
+turn, crouch, lean, off hand, hip travel and foot placement of strokes, reactions and movement
+loops, in this game's own stroke format) are included.
 
 ## Poly Haven surface photographs
 

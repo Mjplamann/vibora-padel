@@ -13,7 +13,7 @@
 // (not onto the hip) through the contact, opening back for balance on the one-handed backhand.
 // Off-hand heights are from the floor: a jumping stroke (smash) adds its jump to them.
 
-import { MOCAP_STROKES, MOCAP_REACTIONS } from './strokesMocap.js';
+import { MOCAP_STROKES, MOCAP_REACTIONS, MOCAP_LOOPS } from './strokesMocap.js';
 
 const READY = { g: [0.06, 1.1, 0.31], a: [-0.28, 0.78, 0.52], n: [-0.9, 0.1, 0.35], turn: 0, hip: 0, off: 'throat', crouch: 0.6, lean: 0.12 };
 const k = (p, o) => ({ ...READY, jump: 0, p, ...o });
@@ -142,6 +142,27 @@ export function strokeVariant(name, style = 0) {
   return (set && set[n]) || STROKES[name];
 }
 /**
+ * The captured movement loop for a body moving at (right, forward) m/s in its own heading: the
+ * one whose own ground velocity is nearest, with a preference for the loop already playing so a
+ * run does not flicker between two. Null with the authored set on.
+ * @returns {{ v:number[], speed:number, T:number, keys:object[] }|null}
+ */
+export function loopFor(right, forward, current = null) {
+  if (strokeSet === 'authored' || !MOCAP_LOOPS.length) return null;
+  const sp = Math.hypot(right, forward) || 1e-6;
+  let best = null, bestC = Infinity;
+  for (const l of MOCAP_LOOPS) {
+    // Direction first (a loop can be played faster or slower), then how far its pace is off.
+    const dot = (right * l.v[0] + forward * l.v[1]) / (sp * l.speed);
+    let c = (1 - dot) * 2.2 + Math.abs(Math.log(sp / l.speed)) * 0.55;
+    if (l === current) c -= 0.18;
+    if (c < bestC) { bestC = c; best = l; }
+  }
+  return best;
+}
+export const LOOP_COUNT = MOCAP_LOOPS.length;
+
+/**
  * A captured reaction after a point: { dur, keys } for 'celebrate' | 'frustrate', picked by an
  * integer (the athlete and the moment), or null with the authored set on.
  */
@@ -187,7 +208,7 @@ export const STANCES = Object.freeze({
 });
 
 const CHANNELS_V = ['g', 'a', 'n'];
-const CHANNELS_S = ['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz', 'fry', 'fly', 'frp', 'flp', 'fw'];
+const CHANNELS_S = ['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz', 'fry', 'fly', 'frp', 'flp', 'fw', 'frd', 'fld'];
 // Captured feet (optional): fr / fl = the racket-side and the other ankle over the stance (x right,
 // height above a flat foot, z forward, m), fry / fly toe yaw (rad, + to the right), frp / flp heel
 // raise (rad), fw 0..1 how much the legs are the captured ones (0: the stepper's own feet).

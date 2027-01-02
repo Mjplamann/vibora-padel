@@ -309,7 +309,9 @@ test('animator: the racket hand reaches the stroke grip, feet stay planted, noth
     anim.update(state, 1 / 60, { time: 2 + i / 60 });
     human.root.updateMatrixWorld(true);
     human.bones.footR.getWorldPosition(ank);
-    const planted = anim.stepper.feet.R.planted;
+    // While a captured movement loop has the legs, it says which foot is down; otherwise the stepper does.
+    const lp = anim.loop;
+    const planted = lp ? lp.weight === 1 && lp.plantedR : anim.stepper.feet.R.planted;
     if (prev && planted && prev.planted) {
       checked++;
       if (Math.hypot(ank.x - prev.x, ank.z - prev.z) > 0.012) slid++;

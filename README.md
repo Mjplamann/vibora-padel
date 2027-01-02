@@ -66,6 +66,12 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Captured running.** An athlete on the move now runs, backpedals and shuffles like the captured
+  players: 27 movement loops from both packs (forward at three paces, back, sideways, diagonals),
+  picked by the direction of travel and played by distance covered, with the planted foot pinned to
+  the floor where it landed. Arms pump, the body leans into the run, a heel kicks up behind. Below a
+  walk the game's own foot-planting still makes the small adjusting steps. `?strokes=authored`
+  turns all captured motion off.
 - **Captured legs.** Through a captured swing or reaction the legs are now the captured player's
   own: the step into the ball, the lunge, the wide low stance of a cut backhand, the scissor
   kick of a smash with both feet off the ground. The game's foot-planting takes over again from

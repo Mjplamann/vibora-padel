@@ -279,6 +279,19 @@ function strokesView() {
     const st = rk ? { pos: v3(-6.75 + i * 1.5, 0, -6), facing: side ? -Math.PI / 2 : 0, vel: v3(), holding: 'ready', stroke: null, swingPhase: 0 }
       : { pos: v3(-6.75 + i * 1.5, 0, -6), facing: side ? -Math.PI / 2 : 0, vel: v3(), holding: 'swing', stroke: k, swingPhase: ph };
     const t0 = Number(params.get('pick') || 0) / 3;
+    // ?run=vx,vz: the same run (right, forward m/s) at ten moments 1/15 s apart, each figure ending on its own mark.
+    if (params.get('run')) {
+      // right, forward (m/s) in the figure's own facing.
+      const [vr, vf] = params.get('run').split(',').map(Number);
+      const fs = Math.sin(st.facing), fc = Math.cos(st.facing);
+      const vx = vf * fs - vr * fc, vz = vf * fc + vr * fs;
+      const n = 120 + i * 8, slot = st.pos.x;
+      st.holding = 'run'; st.stroke = null; st.vel = v3(vx, 0, vz);
+      st.pos = v3(slot - vx * n / 120, 0, -6 - vz * n / 120);
+      for (let f = 0; f < n; f++) { st.pos.x += vx / 120; st.pos.z += vz / 120; h.update(st, 1 / 120, { time: f / 120, ball: { x: st.pos.x + fs * 12, y: 1, z: st.pos.z + fc * 12 } }); }
+      scene.add(h.root);
+      return;
+    }
     for (let f = 0; f < 60; f++) h.update(st, 1 / 60, rk ? { time: t0 + 0.25 + i * 0.26, cue: { react: { kind: rk, t0, dur: 3.2 } } } : undefined);
     scene.add(h.root);
   });
