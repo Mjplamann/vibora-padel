@@ -715,7 +715,7 @@ export function createHumanController({ settings = {} } = {}) {
       pl.racket.axis.copy(hf.axis);
       pl.racket.normal.copy(hf.normal);
     } else {
-      pl.eye.set(pl.pos.x, pl.height * PLAYER.eyeHeightRatio, pl.pos.z);
+      pl.eye.set(pl.pos.x, pl.height * PLAYER.eyeHeightRatio + (pl.lift || 0), pl.pos.z);
       if (manualTarget && latest) {
         if (!pl.racket) pl.racket = createRacketPose();
         copyRacketPose(pl.racket, latest);

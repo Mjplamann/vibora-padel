@@ -605,6 +605,9 @@ export function createActorAnimator(human) {
     lastPhase = stroke ? phase : 0;
     const k = initialized ? 1 - Math.exp(-lam * dt) : 1;
     blendToward(tgt, k);
+    // The player's own jump (state.lift, m): the whole body leaves the floor by that much.
+    const extLift = state.lift > 0 ? state.lift / human.scale : 0;
+    if (extLift > 0) cur.jump = Math.max(cur.jump, extLift / solver.bodyScale);
     // A loop's feet are followed exactly: smoothing would shorten the stride and the feet would skate.
     if (loopCur && loopW > 0.02) {
       const w = loopW;
@@ -852,7 +855,7 @@ export function createActorAnimator(human) {
         const arc = 0.05 * bs * 4 * fw * (1 - fw) * Math.min(1, dist / 0.25);
         L.ankle.x += (ax - L.ankle.x) * fw;
         L.ankle.z += (az - L.ankle.z) * fw;
-        L.ankle.y += (limbs.ankleY + c[1] * bs + (loopOn ? P.oy * loopW : 0) - L.ankle.y) * fw + arc;
+        L.ankle.y += (limbs.ankleY + c[1] * bs + extLift * 0.85 + (loopOn ? P.oy * loopW : 0) - L.ankle.y) * fw + arc;
         if (loopOn) { vT.copy(L.ankle); solver.modelToWorld(vT, vU); P.wx = vU.x; P.wz = vU.z; P.wy = L.ankle.y; P.has = true; }
         L.yaw += wrapPi(cyw - L.yaw) * fw;
         L.pitch += (cp - L.pitch) * fw;

@@ -126,6 +126,8 @@ let bodyMove = null;
 let bodyCam = null;
 let bodyBusy = false;
 let jcWasOn = false;
+// Racket view (app/racketHud.js): how the Joy-Con is held, drawn large. ?rhud=0 turns it off.
+let racketHud = null;
 let bodyBtn = null;
 let glassesBtn = null;
 let stereoBtn = null;
@@ -270,6 +272,7 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
           { stay: true });
         // One Joy-Con is the racket, so the camera moves you: it comes on with the Joy-Con unless it
         // was turned off (?body=0, or the camera button pressed again). A second Joy-Con moves you instead.
+        if (first && !racketHud && rq.get('rhud') !== '0') import('./app/racketHud.js').then(({ createRacketHud }) => { racketHud = racketHud || createRacketHud(); }).catch(() => {});
         if (first && st.sticks <= 1 && !bodyMove && rq.get('body') !== '0' && racketSetup().body !== false) setTimeout(() => { if (!bodyMove) startBodyTracking(); }, 1000);
       },
     });
@@ -998,6 +1001,8 @@ function onPoseFrame(frame) {
   if (bodyMove && inputMode === 'touch') {
     const b = bodyMove.update(sample, frame.t);
     mobile.controller.setBody(b.x, b.y, b.active);
+    // Shoulder turn (aims the shot, and picks forehand or backhand) and a jump.
+    if (sample && sample.valid) mobile.controller.setBodyPose({ turn: Number.isFinite(sample.yawDeg) ? (sample.yawDeg * Math.PI) / 180 : null, lift: sample.jump || sample.airborne > 0.1 ? sample.airborne : 0 });
     if (bodyCam) {
       bodyCam.state(b.active ? 'ok' : b.settling ? 'settle' : 'lost',
         b.active ? `Following you · ${b.d.toFixed(1)} m · step to move` : b.settling ? 'Stand still a moment…' : 'Can\'t see you: head and shoulders in the picture');
@@ -1335,6 +1340,7 @@ function stepGame(nowMs, dtReal) {
   const selfRacket = selfActor && !g.attract && inputMode === 'touch' ? mobile.selfRacket() : null;
   stage.syncWorld(w, dtView, { alpha, selfActor, selfRacket, showRig: !g.attract });
   if (!g.attract && inputMode === 'touch') mobile.afterSync(w, dtReal);
+  if (racketHud) racketHud.update(!g.attract && inputMode === 'touch' && !paused ? mobile.controller.liveAim : null);
   // HUD at 10 Hz.
   hudAcc += dtReal;
   if (!g.attract && hudAcc >= 0.1 && (ui.screen === 'play' || ui.screen === 'pause')) {

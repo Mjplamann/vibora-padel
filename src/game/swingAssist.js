@@ -305,6 +305,9 @@ const isDecided = (T, key) => !!(T.decided && T.decided.key === key);
 // ---------------------------------------------------------------------------
 // Plan
 
+/** Pace (m/s) a player is trusted to cover to the stance of the side they chose. */
+const SIDE_RUN_SPEED = 4.5;
+
 function computePlan(world, key) {
   const pl = world.player;
   const H = world.settings.height || pl.height || REF_H;
@@ -335,6 +338,19 @@ function computePlan(world, key) {
     fam = c.kind === 'volley' ? (hint.family === 'bh' ? 'vbh' : 'vfh') : hint.family;
   }
   if (fam === 'oh' && hint && hint.family === 'sm') fam = 'sm';
+  // The side the player is setting up on (input/touch.js sideIntent: a step, the racket taken back,
+  // the shoulders turned) is the side played, when its stance can still be reached. It comes before
+  // a drill's own suggestion of a side: the drill feeds the ball, the player chooses the stroke.
+  const want = world.timing && world.timing.sideIntent;
+  if (!serving && want && want.key === key && world.time - want.at < 0.5
+    && (fam === 'fh' || fam === 'bh' || fam === 'vfh' || fam === 'vbh')) {
+    const alt = c.kind === 'volley' ? (want.side === 'bh' ? 'vbh' : 'vfh') : want.side;
+    if (alt !== fam) {
+      const sa = idealStance(c.pos, alt, handed, H, TIMING_CONTACT_OFFSETS);
+      const run = Math.hypot(sa.x - pl.pos.x, sa.z - pl.pos.z);
+      if (run / SIDE_RUN_SPEED < c.t - world.time - 0.12) fam = alt;
+    }
+  }
   // Met out in front, where the player sees it (round 6, human.js TIMING_CONTACT_OFFSETS).
   const st = idealStance(c.pos, fam, handed, H, TIMING_CONTACT_OFFSETS);
   const bnd = stanceBounds();

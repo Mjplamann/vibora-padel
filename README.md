@@ -66,6 +66,17 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **You choose forehand or backhand.** With a Joy-Con (and the camera), the side you set up on is
+  the side played: the racket taken back across your body, a step that leaves the ball on your
+  other side, or your shoulders turned to it. Before, the game picked the nearer side by itself and
+  a drill's suggested side could not be changed at all.
+- **Shoulders aim, a jump jumps.** With the camera on, shoulders turned further than your usual
+  turn send the ball that way, and a real jump lifts your player and your view.
+- **Racket view.** A large picture of the racket as you hold the Joy-Con (bottom right), with a
+  target showing where the strings point and the same in words: FACE OPEN 14°, AIM LEFT 8°.
+  `?rhud=0` hides it.
+- **The camera that follows you is the Mac's, never the glasses'.** Press USE THE NEXT CAMERA to
+  change it; the choice is remembered.
 - **Joy-Con racket: the camera that follows you comes on by itself.** Connecting a Joy-Con used to
   close the set-up card a second later, taking the camera and glasses buttons with it. The card now
   stays until you press START PLAYING or any Joy-Con button, and with one Joy-Con the camera that

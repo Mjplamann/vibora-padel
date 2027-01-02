@@ -79,6 +79,13 @@ export const TOUCH = Object.freeze({
    * tilt is bodyRange m from home, reached with the time constant bodyEase (s).
    */
   bodyRange: 2.5,
+  /** Side intent: a step this big (share of full tilt), the racket this far across (axis x), the
+   *  shoulders turned this far (rad) each count as 1; past 1 in total the side is the player's. */
+  sideStep: 0.3, sideRacket: 0.45, sideTurn: 0.5, sideTermMax: 1.5,
+  /** Shoulder aim: dead band and ceiling (rad) of the turn against the usual one, and its share in the aim. */
+  turnDead: 0.07, turnMax: 0.7, turnGain: 0.6,
+  /** A lift under this (m) is camera noise, not a jump. */
+  liftMin: 0.05,
   bodyEase: 0.14,
   /** No reading for this long (ms, the camera stopped): the body move lets go. */
   bodyStale: 900,
@@ -460,7 +467,9 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   const stick = { x: 0, y: 0, active: false };
   const walk = { x: 0, z: 0 };
   // Where the player stands in the room (setBody): a position, not a speed.
-  const body = { x: 0, y: 0, active: false, on: false, at: -Infinity };
+  const body = { x: 0, y: 0, active: false, on: false, at: -Infinity, turn: 0, lift: 0, key: null, x0: 0 };
+  // Which side the player is setting up to hit on (sideIntent): 'fh' | 'bh' | null for this ball.
+  const sideWant = { key: null, side: null };
   // A tracked racket (setLive): its direction and face in court axes, when it was read, and how
   // far the avatar's arm has eased onto it.
   const live = { axis: new Vec3(0, 0.6, -0.8), normal: new Vec3(0, 0.8, 0.6), roll: 0, at: -Infinity, on: false, w: 0 };
@@ -470,7 +479,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   let liveArmInit = false;
   const liveOut = { pose: null, weight: 0 };
   // Real swing physics: the player's usual swing per side (face heading and tilt, path, path against face).
-  const mkHabit = () => ({ az: 0, el: 0, path: 0, skew: 0, n: 0 });
+  const mkHabit = () => ({ az: 0, el: 0, path: 0, skew: 0, n: 0, turn: 0, tn: 0 });
   const habit = { fh: mkHabit(), bh: mkHabit(), oh: mkHabit() };
   let realBlend = null;
   const nowMs = () => (globalThis.performance ? performance.now() : Date.now());
@@ -628,9 +637,35 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
 
   // ---- positioning --------------------------------------------------------------
 
+  /**
+   * The side the player is setting up on, read from what they do before the swing: a step that
+   * leaves the ball on one side of the body, the racket taken back to that side, the shoulders
+   * turned to it. The plan plays that side when it can be reached (swingAssist.js computePlan);
+   * with none of these the nearer side is played, as before.
+   */
+  function sideIntent(world) {
+    const T = world.timing;
+    if (!T) return;
+    const P = livePlan(world);
+    if (!P || P.serve || decided(world, P)) { sideWant.key = null; sideWant.side = null; T.sideIntent = null; return; }
+    if (sideWant.key !== P.key) { sideWant.key = P.key; sideWant.side = null; body.x0 = body.x; }
+    const d = dom();
+    const c = (v) => clamp(v, -TOUCH.sideTermMax, TOUCH.sideTermMax);
+    let score = 0; // + = backhand
+    if (body.active) score += c(((body.x - body.x0) * d) / TOUCH.sideStep) + c((-body.turn * d) / TOUCH.sideTurn);
+    if (live.on) score += c((-live.axis.x * d) / TOUCH.sideRacket);
+    if (score > 1) sideWant.side = 'bh';
+    else if (score < -1) sideWant.side = 'fh';
+    T.sideIntent = sideWant.side ? { side: sideWant.side, at: world.time, key: P.key } : null;
+  }
+
   function position(world, human, dt) {
     const pl = world.player;
     body.active = body.on && nowMs() - body.at < TOUCH.bodyStale;
+    // A real jump lifts the player (drawn body and eye); it eases out when the camera loses them.
+    const liftT = body.active ? body.lift : 0;
+    pl.lift = (pl.lift || 0) + (liftT - (pl.lift || 0)) * (1 - Math.exp(-dt / 0.05));
+    if (pl.lift < 0.004) pl.lift = 0;
     const P = livePlan(world);
     const cfg = timingConfig(world);
     let tx, tz;
@@ -707,6 +742,12 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     const intent = shotIntent(ev, { family: fam, serve: !!(P && P.serve) });
     const speed = swingSpeed(intent.effort, fam);
     setReal(world, ev, fam, cPeak);
+    // Shoulders turned further than this player's usual turn on this side aim the ball that way.
+    const turnAz = P && !P.serve ? turnAim(fam) : 0;
+    if (turnAz) {
+      intent.azDev = clamp((intent.azDev || 0) + turnAz, -0.75, 0.75);
+      if (world.timing && world.timing.real) world.timing.real.dAz += turnAz;
+    }
     const group = groupOf(fam);
     const typ = typicalSwing(fam, dom());
     const d = dirOf(typ.az + intent.azDev, intent.pathDeg, new Vec3());
@@ -822,6 +863,18 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     H.skew += k * wrapA(m.skew - H.skew);
     bound();
     H.n++;
+  }
+
+  /** Aim from the shoulders (rad, + = right): the turn now against the usual turn on this side. */
+  function turnAim(fam) {
+    if (!body.active) return 0;
+    const side = fam === 'oh' || fam === 'sm' ? 'oh' : fam === 'bh' || fam === 'vbh' ? 'bh' : 'fh';
+    const H = habit[side];
+    if (!H.tn) { H.turn = body.turn; H.tn = 1; return 0; }
+    const dv = clamp(body.turn - H.turn, -TOUCH.turnMax, TOUCH.turnMax);
+    H.turn += TOUCH.realHabitRate * (body.turn - H.turn);
+    H.tn++;
+    return Math.abs(dv) < TOUCH.turnDead ? 0 : (dv - Math.sign(dv) * TOUCH.turnDead) * TOUCH.turnGain;
   }
 
   function strokeFor(P, intent) {
@@ -1039,6 +1092,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     base.stroke = null;
     base.swingPhase = 0;
     base.holding = pl.speed > 0.6 ? 'run' : 'ready';
+    base.lift = pl.lift || 0;
     const set = (stroke, phase) => {
       base.stroke = stroke;
       base.swingPhase = phase;
@@ -1117,6 +1171,16 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
      * Where the player stands in the room (input/bodyMove.js): x + = a step to the right, y + = a
      * step toward the net, -1 .. 1, from their spot. A position: it holds while they stand there.
      */
+    /**
+     * How the player holds their body (the camera): turn (rad, + = shoulders turned to their right)
+     * and lift (m off the floor in a jump). Smoothed here; used while setBody is active.
+     */
+    setBodyPose({ turn = null, lift = null } = {}) {
+      if (Number.isFinite(turn)) body.turn += (clamp(turn, -1.4, 1.4) - body.turn) * 0.3;
+      if (Number.isFinite(lift)) { const l = clamp(lift, 0, 0.6); body.lift = l < TOUCH.liftMin ? 0 : l; }
+    },
+    /** The racket in the hand as tracked: { axis, normal } in court axes, or null. */
+    get liveAim() { return live.on ? live : null; },
     setBody(x, y, active = true) {
       body.x = clamp(Number.isFinite(x) ? x : 0, -1, 1);
       body.y = clamp(Number.isFinite(y) ? y : 0, -1, 1);
@@ -1131,6 +1195,7 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     tick(world, human, dt = 1 / SIM.tickRate) {
       ensureJudge(world, human);
       applyOverrides(world);
+      sideIntent(world);
       position(world, human, dt);
       while (queue.length) {
         const q = queue.shift();
