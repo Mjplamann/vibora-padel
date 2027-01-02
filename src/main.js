@@ -8,7 +8,7 @@ import { createHandCursor } from './ui/cursor.js';
 import { createAudio } from './audio/engine.js';
 import { createVoice } from './audio/voice.js';
 import { createFallbackControls, FALLBACK } from './input/fallback.js';
-import { describeCameraError } from './tracking/camera.js';
+import { describeCameraError, preferredCamera } from './tracking/camera.js';
 import { createHumanController } from './game/human.js';
 import { judgeMargin } from './game/world.js';
 import { DRILLS, getDrill, starsFor, noteEs } from './game/drills.js';
@@ -208,8 +208,16 @@ async function startBodyTracking() {
     if (!cams.length) throw Object.assign(new Error('No camera'), { name: 'NotFoundError' });
     // Pressed again: the next camera (an iPhone as the Mac's camera sees wider and can stand further away).
     const cur = tracking.camera ? tracking.camera.deviceId : null;
-    const i = cams.findIndex((c) => c.deviceId === cur);
-    const next = cur && cams.length > 1 ? cams[(i + 1) % cams.length].deviceId : null;
+    // Cameras that can see the player (not Desk View, not a camera on the glasses).
+    const ring = cams.some((c) => !c.unsuitable) ? cams.filter((c) => !c.unsuitable) : cams;
+    const i = ring.findIndex((c) => c.deviceId === cur);
+    let next = cur && ring.length > 1 ? ring[(i + 1) % ring.length].deviceId : null;
+    if (!cur) {
+      // First time on: the camera picked last time, else the computer's own (never the glasses').
+      const saved = racketSetup().cam;
+      const pick = (saved && ring.find((c) => c.label && c.label === saved)) || preferredCamera(cams, { near: true });
+      next = pick ? pick.deviceId : null;
+    }
     const cam = await tracking.open(next);
     if (cam.presetKey && TRACKING.cameraPresets[cam.presetKey] && cam.presetKey !== S.cameraPreset) applySettings({ cameraPreset: cam.presetKey });
     const [{ createBodyMove }, { createBodyCam }] = await Promise.all([import('./input/bodyMove.js'), import('./app/bodyCam.js')]);
@@ -217,9 +225,9 @@ async function startBodyTracking() {
     bodyCam = bodyCam || createBodyCam();
     bodyCam.show(cam.stream);
     bodyCam.state('settle', 'Looking for you…');
-    if (bodyBtn) bodyBtn.textContent = cams.length > 1 ? 'USE THE NEXT CAMERA' : 'CAMERA ON (PRESS TO TURN OFF)';
-    saveRacketSetup({ body: true });
-    pad.status(`Camera on: ${cam.label || 'camera'}. Stand where you will play with your head and shoulders in the little picture. A step moves you; press the Joy-Con\'s thumb stick in to make where you stand the centre.`);
+    if (bodyBtn) bodyBtn.textContent = ring.length > 1 ? 'USE THE NEXT CAMERA' : 'CAMERA ON (PRESS TO TURN OFF)';
+    saveRacketSetup({ body: true, cam: cam.label || null });
+    pad.status(`Camera on: ${cam.label || 'camera'}.${ring.length > 1 ? ' Wrong camera (the glasses have one too)? Press USE THE NEXT CAMERA.' : ''} Stand where you will play with your head and shoulders in the little picture. A step moves you; press the Joy-Con\'s thumb stick in to make where you stand the centre.`);
   } catch (err) {
     const e = describeCameraError(err);
     pad.status(`${e.title}. ${e.message}`);

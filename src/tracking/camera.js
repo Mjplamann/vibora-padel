@@ -19,6 +19,8 @@ export function classifyCamera(label = '') {
     return { kind: 'continuity', presetKey: /ultra ?wide/.test(l) ? 'iphone-ultrawide' : 'iphone-continuity' };
   }
   if (/facetime|macbook|built-?in|imac|studio display/.test(l)) return { kind: 'builtin', presetKey: 'macbook-builtin' };
+  // A camera on display glasses looks out at the room from the player's own head: it can never see the player.
+  if (/viture|xreal|nreal|rokid|rayneo|smart ?glass|ar ?glass|xr ?glass|\bhmd\b|headset/.test(l)) return { kind: 'wearable', presetKey: 'usb-webcam', unsuitable: true };
   if (/ultra ?wide|wide[- ]?angle|fisheye|\b1[0-2]\d ?°/.test(l)) return { kind: 'usb', presetKey: 'usb-wide' };
   return { kind: 'usb', presetKey: 'usb-webcam' };
 }
@@ -146,9 +148,12 @@ export async function listCameras({ requestPermission = false } = {}) {
 }
 
 /** Picks the most suitable camera: Continuity iPhone > USB > built-in (lid may be closed on a TV setup). */
-export function preferredCamera(cams) {
+export function preferredCamera(cams, { near = false } = {}) {
   const usable = cams.filter((c) => !c.unsuitable);
-  const rank = { continuity: 3, usb: 2, builtin: 1, unknown: 0 };
+  // near: the player stands by the computer with a racket in the hand (the camera only has to see
+  // head and shoulders), so the computer's own camera comes before an unnamed USB one, which with
+  // glasses plugged in is often the glasses' camera.
+  const rank = near ? { continuity: 3, builtin: 2, usb: 1, unknown: 0 } : { continuity: 3, usb: 2, builtin: 1, unknown: 0 };
   return usable.slice().sort((a, b) => rank[b.kind] - rank[a.kind])[0] || cams[0] || null;
 }
 
