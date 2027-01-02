@@ -86,6 +86,14 @@ export const TOUCH = Object.freeze({
   turnDead: 0.07, turnMax: 0.7, turnGain: 0.6,
   /** A lift under this (m) is camera noise, not a jump. */
   liftMin: 0.05,
+  /**
+   * The racket hand from a camera (setHand): a reading older than handStale (ms) no longer counts,
+   * each new one moves the hand handFollow of the way; a gap to the ball under handDead (m) is
+   * camera noise; the swing is moved off the ball by at most handMaxY up / down and handMaxX to the
+   * side (m); handSpacing: how much of the measured gap is played, by assist level.
+   */
+  handStale: 300, handFollow: 0.6, handDead: 0.08, handMaxY: 1.0, handMaxX: 0.5, handShow: 0.3,
+  handSpacing: Object.freeze({ pro: 1, club: 0.6, rookie: 0 }),
   bodyEase: 0.14,
   /** No reading for this long (ms, the camera stopped): the body move lets go. */
   bodyStale: 900,
@@ -470,6 +478,12 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
   const walk = { x: 0, z: 0 };
   // Where the player stands in the room (setBody): a position, not a speed.
   const body = { x: 0, y: 0, active: false, on: false, at: -Infinity, turn: 0, lift: 0, key: null, x0: 0 };
+  // The racket hand as a camera sees it (setHand): the grip from the player's feet, court axes.
+  // With it the racket is where the hand is, not where an arm of that direction would put it, and
+  // a swing is judged at the height and side it was really made at.
+  const hand = { p: new Vec3(), at: -Infinity, n: 0 };
+  const handNow = () => hand.n > 2 && nowMs() - hand.at < TOUCH.handStale;
+  const handSweet = new Vec3();
   // Which side the player is setting up to hit on (sideIntent): 'fh' | 'bh' | null for this ball.
   const sideWant = { key: null, side: null };
   // A tracked racket (setLive): its direction and face in court axes, when it was read, and how
@@ -772,6 +786,23 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     const reach = TOUCH.reach * k;
     if (off.length() > reach) contact.copy(shoulder).addScaled(off.normalize(), reach);
     contact.y = Math.max(0.2, contact.y);
+    // A hand the camera sees: the swing is judged where it was made. Its height counts in full (a
+    // camera reads height well and it changes little through a stroke); its side counts for half
+    // and within limits (the hand crosses the body faster than a camera frame can follow); depth
+    // toward the camera is not read at all. The judge then measures the gap to the ball as for any
+    // swing: inside its reach a hit (a worse one the wider the gap), outside it a miss that says which way.
+    let spacing = null;
+    const hw = P && !P.serve && handNow() ? TOUCH.handSpacing[world.settings.assist] ?? TOUCH.handSpacing.club : 0;
+    if (hw > 0) {
+      handSweet.copy(hand.p).addScaled(live.on ? live.axis : tmpD.set(0, 0, 0), RACKET.sweetSpotY);
+      const dead = (v, d) => (Math.abs(v) <= d ? 0 : v - Math.sign(v) * d);
+      const dy = clamp(dead(handSweet.y - contact.y, TOUCH.handDead), -TOUCH.handMaxY, TOUCH.handMaxY);
+      const dx = clamp(dead(handSweet.x - contact.x, TOUCH.handDead), -TOUCH.handMaxX, TOUCH.handMaxX) * 0.5;
+      spacing = { dy: dy * hw, dx: dx * hw, cPeak, at: world.time };
+      stats.lastSpacing = spacing;
+    }
+    // The judge adds this gap to what it measures between the swing and the ball (swingAssist.js strike).
+    if (world.timing) world.timing.handGap = spacing;
     // Where the racket is in the capture stream when this swing may start.
     const cMin = Math.max(cLast + h * 0.5, world.time - TOUCH.holdBack - 0.2);
     const from = new Vec3().copy(idle.p);
@@ -791,6 +822,8 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     sw.contact = contact.clone();
     const e0 = P ? cPeak - P.tStar : 0;
     sw.meets = !shadow && !!P && (!cfg || (e0 > -((cfg.early ?? 0.3) + 0.03) && e0 < (cfg.late ?? 0.3) + 0.03));
+    // A swing made well off the ball is shown where it was made, not drawn onto the ball.
+    if (spacing && Math.hypot(spacing.dx, spacing.dy) > TOUCH.handShow) sw.meets = false;
     sw.shoulder = shoulder.clone();
     // The judge can only play a contact that is in the past (ball history, rewind): an early swipe's
     // peak is streamed once the ball has reached the contact it will be played at.
@@ -981,7 +1014,15 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
     live.w = clamp(live.w + (tracked ? dt : -dt) / TOUCH.liveEase, 0, 1);
     if (tracked) {
       shoulderRel(world, 'fh', shoulder);
-      follow(shown, liveReach(live.axis, shoulder, kOf(world), dom(), tmpC, liveArm), dt);
+      const guess = liveReach(live.axis, shoulder, kOf(world), dom(), tmpC, liveArm);
+      if (handNow()) {
+        // The strings are where the hand the camera sees holds them, within an arm and a racket of the shoulder.
+        handSweet.copy(hand.p).addScaled(live.axis, RACKET.sweetSpotY);
+        const far = tmpD.subVectors(handSweet, shoulder).length(), maxR = (TOUCH.meetArm + RACKET.sweetSpotY + 0.1) * kOf(world);
+        if (far > maxR) handSweet.copy(shoulder).addScaled(tmpD, maxR / far);
+        guess.copy(handSweet);
+      }
+      follow(shown, guess, dt);
       // The swing meets its ball: the hand is the player's own, the strings find the contact.
       const mw = meetWeight(world);
       meetTurn = 0;
@@ -1185,6 +1226,22 @@ export function createTouchController({ handed = 'right', simTimeOf: simTimeOf0 
       if (Number.isFinite(turn)) body.turn += (clamp(turn, -1.4, 1.4) - body.turn) * 0.3;
       if (Number.isFinite(lift)) { const l = clamp(lift, 0, 0.6); body.lift = l < TOUCH.liftMin ? 0 : l; }
     },
+    /**
+     * The racket hand as the camera sees it: the grip from the player's own feet (m, court axes:
+     * x to their right, y up, z toward the net negative). null when the camera does not see it.
+     */
+    setHand(p, { fromShoulder = false } = {}) {
+      if (!p || ![p.x, p.y, p.z].every(Number.isFinite)) return;
+      // fromShoulder: p is measured from the racket shoulder (a camera knows the arm better than where the feet are).
+      if (fromShoulder && worldRef) { shoulderRel(worldRef, 'fh', tmpV); p = { x: p.x + tmpV.x, y: p.y + tmpV.y, z: p.z + tmpV.z }; }
+      if (hand.n === 0 || nowMs() - hand.at > TOUCH.handStale) hand.p.set(p.x, p.y, p.z);
+      else hand.p.addScaled(tmpD.set(p.x, p.y, p.z).sub(hand.p), TOUCH.handFollow);
+      hand.at = nowMs();
+      hand.n++;
+    },
+    clearHand() { hand.n = 0; hand.at = -Infinity; },
+    /** Is the racket hand being followed by a camera right now. */
+    get handTracked() { return handNow(); },
     /** The racket in the hand as tracked: { axis, normal } in court axes, or null. */
     get liveAim() { return live.on ? live : null; },
     setBody(x, y, active = true) {

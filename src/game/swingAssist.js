@@ -1515,7 +1515,15 @@ export function createTimingJudge({ racketTrack, posAt, prepTimeBefore = null })
       return null;
     }
     const C = v3(at.pos.x, at.pos.y, at.pos.z);
-    const sp = racketPathMiss(ev, C, sw.volley ? null : ballPath(world, Math.min(tc, P.tStar), Math.min(world.time, Math.max(tc, P.tStar))));
+    let sp = racketPathMiss(ev, C, sw.volley ? null : ballPath(world, Math.min(tc, P.tStar), Math.min(world.time, Math.max(tc, P.tStar))));
+    // A camera on the racket hand (input/touch.js setHand): the gap between where the swing was
+    // really made and the ball is added to the one measured on the swing's own path. offU is the
+    // ball from the racket, so a racket under the ball (dy < 0) raises it.
+    const hg = world.timing.handGap;
+    if (hg && world.time - hg.at < 1.2 && !hg.used) {
+      hg.used = true;
+      sp = { ...sp, dist: Math.hypot(sp.dist, hg.dx, hg.dy), offU: v3(sp.offU.x - hg.dx, sp.offU.y - hg.dy, sp.offU.z) };
+    }
     if (rec) rec.dist = +sp.dist.toFixed(3);
     if (sp.dist > cfg.reach) {
       if (rec) rec.result = 'far';

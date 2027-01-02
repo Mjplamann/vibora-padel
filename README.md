@@ -66,6 +66,15 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Joy-Con and camera are one racket, and the camera is required.** The Joy-Con says how the
+  racket is turned and how hard it is swung; the camera says where your racket hand is. Play waits
+  until the camera sees your head, shoulders and racket arm (stand about 2 m back; a TV as the
+  screen suits this). The racket on screen is then where your hand is, and a swing is judged at the
+  height it was really made at: under or over the ball by more than the level's reach is a miss
+  that says "below" or "above", a smaller gap a worse contact. Pro plays the whole measured gap,
+  Club 60% of it, Rookie none. The hand's sideways position counts for half (it crosses the body
+  faster than a camera frame can follow) and its depth toward the camera not at all.
+  `?body=0` plays without the camera.
 - **How hard you swing is how fast the ball goes.** A Joy-Con turns on the wrist far more freely
   than a racket, and the game used to take how fast it turned for how hard it was swung: a flick of
   the wrist drove the ball at 80 to 130 km/h. The head's speed now comes from how fast the hand

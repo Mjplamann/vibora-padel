@@ -84,8 +84,9 @@ export function createPadHost({ onEvent, isServing = () => false, describe = des
     qr.make();
     el.querySelector('.vpad-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   } catch { el.querySelector('.vpad-qr').textContent = code; }
-  el.querySelector('.vpad-skip').addEventListener('click', () => { el.hidden = true; });
-  pill.addEventListener('click', () => { el.hidden = !el.hidden; });
+  let gated = false, ungated = null;
+  el.querySelector('.vpad-skip').addEventListener('click', () => { if (!gated) el.hidden = true; });
+  pill.addEventListener('click', () => { el.hidden = gated ? false : !el.hidden; });
   // Keep the keyboard for the game: the card is only buttons.
   el.addEventListener('keydown', (e) => e.stopPropagation());
 
@@ -163,13 +164,32 @@ export function createPadHost({ onEvent, isServing = () => false, describe = des
       if (message) setStatus(message);
       // stay: the card has more to set up (the camera that follows you, glasses), so it waits for
       // the player to start instead of closing under their hand.
-      if (on && stay) { el.hidden = false; el.querySelector('.vpad-skip').textContent = 'START PLAYING (OR PRESS A JOY-CON BUTTON)'; }
+      if (on && stay) { el.hidden = false; if (gated) ungated = 'START PLAYING (OR PRESS A JOY-CON BUTTON)'; else el.querySelector('.vpad-skip').textContent = 'START PLAYING (OR PRESS A JOY-CON BUTTON)'; }
       else if (on) setTimeout(() => { el.hidden = true; }, 900);
       else if (!stats.connected) el.hidden = false;
     },
     /** Is the card on screen. */
     get open() { return !el.hidden; },
-    hide() { el.hidden = true; },
+    hide() { if (!gated) el.hidden = true; },
+    /**
+     * Something the player must do before play can start (text on the start button), or null when
+     * it is done. While gated the card cannot be closed.
+     */
+    gate(text) {
+      const b = el.querySelector('.vpad-skip');
+      if (text) {
+        if (!gated) ungated = b.textContent;
+        gated = true;
+        b.disabled = true;
+        if (b.textContent !== text) b.textContent = text;
+        el.hidden = false;
+      } else if (gated) {
+        gated = false;
+        b.disabled = false;
+        b.textContent = ungated || b.textContent;
+      }
+    },
+    get gated() { return gated; },
     async start() {
       try {
         await loadScript(new URL('vendor/peerjs/peerjs.min.js', location.href).href);

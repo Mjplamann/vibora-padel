@@ -126,6 +126,8 @@ let bodyMove = null;
 let bodyCam = null;
 let bodyBusy = false;
 let jcWasOn = false;
+// When the camera last saw the racket hand (performance ms): with a Joy-Con the camera is part of the racket.
+let armSeenAt = -Infinity;
 // Racket view (app/racketHud.js): how the Joy-Con is held, drawn large. ?rhud=0 turns it off.
 let racketHud = null;
 let bodyBtn = null;
@@ -229,7 +231,7 @@ async function startBodyTracking() {
     bodyCam.state('settle', 'Looking for you…');
     if (bodyBtn) bodyBtn.textContent = ring.length > 1 ? 'USE THE NEXT CAMERA' : 'CAMERA ON (PRESS TO TURN OFF)';
     saveRacketSetup({ body: true, cam: cam.label || null });
-    pad.status(`Camera on: ${cam.label || 'camera'}.${ring.length > 1 ? ' Wrong camera (the glasses have one too)? Press USE THE NEXT CAMERA.' : ''} Stand where you will play with your head and shoulders in the little picture. A step moves you; press the Joy-Con\'s thumb stick in to make where you stand the centre.`);
+    pad.status(`Camera on: ${cam.label || 'camera'}.${ring.length > 1 ? ' Wrong camera (the glasses have one too)? Press USE THE NEXT CAMERA.' : ''} Stand about 2 m back with your head, shoulders and racket arm in the little picture. A step moves you; press the Joy-Con\'s thumb stick in to make where you stand the centre.`);
   } catch (err) {
     const e = describeCameraError(err);
     pad.status(`${e.title}. ${e.message}`);
@@ -252,6 +254,14 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
   const isServing = () => !!(game && game.world && game.world.timing && game.world.timing.plan && game.world.timing.plan.serve);
   Promise.all([import('./app/padHost.js'), import('./input/joycon.js')]).then(([{ createPadHost }, { createJoyConRacket }]) => {
     pad = createPadHost({ onEvent, isServing });
+    // A Joy-Con says how the racket is turned; only a camera says where it is. Play waits for the
+    // camera to see the racket arm (?body=0 plays without it: the swing's height is then not judged).
+    if (new URLSearchParams(location.search).get('body') !== '0') {
+      setInterval(() => {
+        if (!pad || !jcWasOn) return;
+        pad.gate(!bodyMove ? 'ALLOW THE CAMERA: IT FOLLOWS YOUR RACKET ARM' : performance.now() - armSeenAt > 1500 ? 'STEP BACK UNTIL THE CAMERA SEES YOUR RACKET ARM' : null);
+      }, 400);
+    }
     // First person with a racket in the hand: the drawn body below the eye is a guess (no camera on
     // the player's legs), so it is a light veil and never hides the ball. ?fpbody=0..1 sets it.
     const fpb = parseFloat(new URLSearchParams(location.search).get('fpbody'));
@@ -287,7 +297,7 @@ if (isRacketSearch(new URLSearchParams(location.search))) {
       pad.addButton('CONNECT A JOY-CON', 'Pair it in the Mac\'s Bluetooth settings first (hold the small round button on its rail). A second Joy-Con in your other hand moves you: connect it the same way.', () => joycon.connect());
       joycon.reconnect();
     } else pad.addButton('JOY-CON NEEDS CHROME', 'Open this page in Chrome or Edge to use a Joy-Con.', () => {}).disabled = true;
-    bodyBtn = pad.addButton('MOVE BY WHERE I STAND (CAMERA)', 'The camera follows your head and shoulders, so it works right next to the Mac. Step left, right, forward or back to move.', () => startBodyTracking());
+    bodyBtn = pad.addButton('MOVE BY WHERE I STAND (CAMERA)', 'Needed with a Joy-Con: the camera follows where you stand and where your racket arm is, the Joy-Con how the racket is turned. Stand about 2 m back so your head, shoulders and racket arm are in the picture. Step left, right, forward or back to move.', () => startBodyTracking());
     glassesBtn = pad.addButton('PLAY IN VITURE GLASSES', 'Plug the glasses into the Mac and drag this window onto them. You see the court through your own eyes and the view turns with your head (Chrome or Edge). The Joy-Con\'s thumb stick pressed in re-centres the view, the racket and where you stand.', () => startGlasses());
     stereoBtn = pad.addButton('3D: OFF', 'Side-by-side 3D: put the glasses in their own 3D (side-by-side) mode first, then turn this on.', () => toggleStereo());
     stereoBtn.hidden = true;
@@ -1009,10 +1019,21 @@ function onPoseFrame(frame) {
     const b = bodyMove.update(sample, frame.t);
     mobile.controller.setBody(b.x, b.y, b.active);
     // Shoulder turn (aims the shot, and picks forehand or backhand) and a jump.
+    // The racket hand (the camera's part of the racket: where it is; the Joy-Con says how it is turned).
+    if (sample && sample.valid) {
+      const d = sample.dominant === 'L' ? 'L' : 'R';
+      const hf = sample.handFrames && sample.handFrames[d], sh = sample.joints && sample.joints[`shoulder${d}`];
+      const seen = hf && sh && !(sample.handOut && sample.handOut[d]) && (!sample.handVis || sample.handVis[d] >= 0.5);
+      if (seen) {
+        mobile.controller.setHand({ x: hf.grip.x - sh.x, y: hf.grip.y - sh.y, z: -(hf.grip.z - sh.z) }, { fromShoulder: true });
+        armSeenAt = performance.now();
+      }
+    }
     if (sample && sample.valid) mobile.controller.setBodyPose({ turn: Number.isFinite(sample.yawDeg) ? (sample.yawDeg * Math.PI) / 180 : null, lift: sample.jump || sample.airborne > 0.1 ? sample.airborne : 0 });
     if (bodyCam) {
-      bodyCam.state(b.active ? 'ok' : b.settling ? 'settle' : 'lost',
-        b.active ? `Following you · ${b.d.toFixed(1)} m · step to move` : b.settling ? 'Stand still a moment…' : 'Can\'t see you: head and shoulders in the picture');
+      const arm = performance.now() - armSeenAt < 1500;
+      bodyCam.state(b.active && arm ? 'ok' : b.settling || b.active ? 'settle' : 'lost',
+        b.active && arm ? `Following you and your racket arm · ${b.d.toFixed(1)} m` : b.active ? 'Step back: the camera must see your racket arm' : b.settling ? 'Stand still a moment…' : 'Can\'t see you: step back until your head, shoulders and racket arm are in the picture');
     }
   }
   const m = motion.update(sample);
