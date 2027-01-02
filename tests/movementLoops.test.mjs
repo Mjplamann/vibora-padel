@@ -111,3 +111,29 @@ test('a running athlete: the loop plays, a planted foot holds the floor, legs st
   assert.ok(longest < 0.96, `longest hip-to-ankle ${longest.toFixed(2)} m`);
   assert.ok(fastest < 22, `fastest foot ${fastest.toFixed(1)} m/s`);
 });
+
+test('between points a standing athlete is not a statue: captured idles and warm-ups play in turn, feet never jump', async () => {
+  const { THREE, human } = await mockHuman();
+  const { createActorAnimator } = await import('../src/render/animation/animator.js');
+  const { IDLE_COUNT, idleVariant } = await import('../src/render/animation/strokes.js');
+  assert.ok(IDLE_COUNT >= 3, `${IDLE_COUNT} idle clips`);
+  for (let i = 0; i < IDLE_COUNT; i++) { const c = idleVariant(i); assert.ok(c.dur > 1 && c.dur <= 7.2 && c.keys.length > 8); }
+  const anim = createActorAnimator(human);
+  const st = { pos: { x: 0, y: 0, z: -6 }, vel: { x: 0, y: 0, z: 0 }, facing: 0, stroke: null, swingPhase: 0, holding: 'ready', handed: 'right' };
+  const dt = 1 / 60, hand = new THREE.Vector3(), v = new THREE.Vector3();
+  let lo = 9, hi = -9, prev = null, fastest = 0, longest = 0;
+  for (let i = 0; i < 60 * 24; i++) {
+    anim.update(st, dt, { time: i * dt, ball: null }); // no ball in play: between points
+    human.root.updateMatrixWorld(true);
+    human.bones.handR.getWorldPosition(hand);
+    assert.ok(Number.isFinite(hand.x + hand.y + hand.z));
+    if (i > 120) { lo = Math.min(lo, hand.y); hi = Math.max(hi, hand.y); }
+    const f = { R: human.bones.footR.getWorldPosition(new THREE.Vector3()), L: human.bones.footL.getWorldPosition(new THREE.Vector3()) };
+    const hip = human.bones.hips.getWorldPosition(new THREE.Vector3());
+    for (const s of ['R', 'L']) { longest = Math.max(longest, f[s].distanceTo(hip)); if (prev) fastest = Math.max(fastest, v.subVectors(f[s], prev[s]).length() / dt); }
+    prev = f;
+  }
+  assert.ok(hi - lo > 0.12, `the racket hand moves through ${(hi - lo).toFixed(2)} m of height over 24 s`);
+  assert.ok(fastest < 6, `fastest foot ${fastest.toFixed(1)} m/s`);
+  assert.ok(longest < 0.97, `longest hip-to-ankle ${longest.toFixed(2)} m`);
+});

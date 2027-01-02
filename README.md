@@ -66,6 +66,16 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Checked against published padel measurements** (`tests/sources.test.mjs`). Ball size and mass
+  (FIP), court and net (FIP), the floor's rebound (UNE 147301 / NIDE: at least 80% of the hard-floor
+  rebound), the racket's rebound and face friction (Tennis Warehouse University's padel racket
+  power and spin studies: effective mass 0.29 kg, clamped rebound 0.66, face friction 0.18 to
+  0.50), smash pace (radar studies: 105 to 156 km/h by level) and top running speed (25 km/h).
+  Every constant already sat inside its published range, so none was changed; the checks now keep
+  them there.
+- **More captured motion.** Four more playing styles from the unused hit clips (eight in all), and
+  between points a standing player goes through captured idles and warm-ups instead of holding a
+  pose. 74 clips of the two packs are now in use.
 - **Joy-Con and camera are one racket, and the camera is required.** The Joy-Con says how the
   racket is turned and how hard it is swung; the camera says where your racket hand is. Play waits
   until the camera sees your head, shoulders and racket arm (stand about 2 m back; a TV as the

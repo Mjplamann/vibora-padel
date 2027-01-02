@@ -279,6 +279,14 @@ function strokesView() {
     const st = rk ? { pos: v3(-6.75 + i * 1.5, 0, -6), facing: side ? -Math.PI / 2 : 0, vel: v3(), holding: 'ready', stroke: null, swingPhase: 0 }
       : { pos: v3(-6.75 + i * 1.5, 0, -6), facing: side ? -Math.PI / 2 : 0, vel: v3(), holding: 'swing', stroke: k, swingPhase: ph };
     const t0 = Number(params.get('pick') || 0) / 3;
+    // ?idle=1: between points, the same athlete 0.7 s apart through a captured idle.
+    if (params.get('idle')) {
+      st.holding = 'ready'; st.stroke = null;
+      const n = Math.round((2.2 + i * 0.7) * 30);
+      for (let f = 0; f < n; f++) h.update(st, 1 / 30, { time: f / 30, ball: null });
+      scene.add(h.root);
+      return;
+    }
     // ?run=vx,vz: the same run (right, forward m/s) at ten moments 1/15 s apart, each figure ending on its own mark.
     if (params.get('run')) {
       // right, forward (m/s) in the figure's own facing.

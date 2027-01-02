@@ -13,7 +13,7 @@
 // (not onto the hip) through the contact, opening back for balance on the one-handed backhand.
 // Off-hand heights are from the floor: a jumping stroke (smash) adds its jump to them.
 
-import { MOCAP_STROKES, MOCAP_REACTIONS, MOCAP_LOOPS } from './strokesMocap.js';
+import { MOCAP_STROKES, MOCAP_REACTIONS, MOCAP_LOOPS, MOCAP_IDLES } from './strokesMocap.js';
 
 const READY = { g: [0.06, 1.1, 0.31], a: [-0.28, 0.78, 0.52], n: [-0.9, 0.1, 0.35], turn: 0, hip: 0, off: 'throat', crouch: 0.6, lean: 0.12 };
 const k = (p, o) => ({ ...READY, jump: 0, p, ...o });
@@ -161,6 +161,16 @@ export function loopFor(right, forward, current = null) {
   return best;
 }
 export const LOOP_COUNT = MOCAP_LOOPS.length;
+
+/**
+ * A captured stretch of standing about or warming up between points ({ dur, keys }), or null
+ * with the authored set on. `pick` chooses which; an athlete goes through them in turn.
+ */
+export function idleVariant(pick = 0) {
+  if (strokeSet === 'authored' || !MOCAP_IDLES.length) return null;
+  return MOCAP_IDLES[((pick % MOCAP_IDLES.length) + MOCAP_IDLES.length) % MOCAP_IDLES.length];
+}
+export const IDLE_COUNT = MOCAP_IDLES.length;
 
 /**
  * A captured reaction after a point: { dur, keys } for 'celebrate' | 'frustrate', picked by an

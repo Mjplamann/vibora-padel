@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { BONES, LIMBS, handBindBasis } from '../humanModel.js';
 import { racketInHand, cradleInRacketMatrix } from '../handPose.js';
-import { STROKES, sampleStroke, strokeSample, readySample, strokeFamily, STANCES, contactPhase, strokeVariant, reactionVariant, loopFor } from './strokes.js';
+import { STROKES, sampleStroke, strokeSample, readySample, strokeFamily, STANCES, contactPhase, strokeVariant, reactionVariant, loopFor, idleVariant } from './strokes.js';
 import { createStepper } from './stepper.js';
 import { envelope } from './director.js';
 
@@ -381,6 +381,8 @@ export function createActorAnimator(human) {
     arr[0] += (x - arr[0]) * w; arr[1] += (y - arr[1]) * w; arr[2] += (z - arr[2]) * w;
   }
   const react = strokeSample();
+  // Idles between points (strokes.js idleVariant).
+  let idleCur = null, idleT0 = 0, idleN = 0;
   // Movement loops (strokes.js loopFor): captured running and shuffling while the athlete moves.
   const loopS = strokeSample();
   let loopW = 0, loopPh = 0, loopCur = null, feetRot = 0, loopOn = false, loopWant = false;
@@ -395,6 +397,14 @@ export function createActorAnimator(human) {
     // A captured reaction (strokes.js reactionVariant): this athlete's own, a different one each point.
     const cap = reactionVariant(kind, style + Math.round(at * 3));
     if (cap) {
+      overlay(cap, w, t);
+      return;
+    }
+    gestureAuthored(kind, w, t);
+  }
+  /** A captured clip laid over the target pose with weight w, t seconds into it (reactions, idles). */
+  function overlay(cap, w, t) {
+    {
       sampleStroke(cap.keys, clamp(t / cap.dur, 0, 1), react);
       for (let j = 0; j < 3; j++) {
         tgt.g[j] += (react.g[j] - tgt.g[j]) * w; tgt.a[j] += (react.a[j] - tgt.a[j]) * w;
@@ -409,8 +419,9 @@ export function createActorAnimator(human) {
         tgt.fry = react.fry; tgt.fly = react.fly; tgt.frp = react.frp; tgt.flp = react.flp;
         tgt.fw = Math.max(tgt.fw, w * react.fw);
       }
-      return;
     }
+  }
+  function gestureAuthored(kind, w, t) {
     if (kind === 'celebrate') {
       const pump = Math.max(0, Math.sin(t * Math.PI * 2 * 2.1));
       toward(tgt.g, 0.26, 1.62 + 0.06 * pump, 0.26, w);
@@ -531,6 +542,13 @@ export function createActorAnimator(human) {
         tgt.off[0] = -0.04; tgt.off[1] = 0.93 - 0.08 * Math.sin(Math.PI * Math.min(1, u * 4)); tgt.off[2] = 0.46;
         tgt.turn = 30; tgt.hip = 18; tgt.crouch = 0.3; tgt.lean = 0.18;
       }
+      // Between points, standing still: a captured stretch of standing about or warming up, one
+      // after another (each eased in and out of the relaxed stance), instead of a statue.
+      const idling = !ctx.ball && speed < 0.4 && !(cue && cue.react) && !servePrep;
+      if (idling) {
+        if (!idleCur || time - idleT0 >= idleCur.dur + 0.8) { idleCur = idleVariant(style * 3 + idleN++); idleT0 = time + (idleN === 1 ? 1.2 + (phaseOff % 1.5) : 0); }
+        if (idleCur && time >= idleT0) overlay(idleCur, (1 - alertS) * envelope(time, idleT0, idleCur.dur, 0.5, 0.6), time - idleT0);
+      } else if (idleCur) { idleCur = null; idleN = idleN ? idleN : 0; }
       // Reactions between points.
       if (cue && cue.react) gesture(cue.react.kind, envelope(time, cue.react.t0, cue.react.dur), time - cue.react.t0, cue.react.t0);
     }
