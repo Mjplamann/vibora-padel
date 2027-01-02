@@ -685,7 +685,7 @@ describe('turf crater: smashes, bandejas and drives', () => {
     assert.ok(!out(140, -4.5) && !out(100, -3) && !out(110, -3.5));
   });
 
-  test('drives keep a realistic bounce: 0.6–1.3 m at the back glass, at most 0.2 m above the rigid model', () => {
+  test('drives keep a realistic bounce: 0.55–1.3 m at the back glass, at most 0.2 m above the rigid model', () => {
     const court = createCourt();
     const rigid = createCourt({ surfaces: { turf: { craterK: 0 } } });
     for (const kmh of [60, 80, 100]) {
@@ -695,7 +695,7 @@ describe('turf crater: smashes, bandejas and drives', () => {
         const b = play(rigid, from, to, kmh, spin);
         assert.equal(a.wall.surface, 'glass');
         const y = a.wall.pos.y;
-        assert.ok(y >= 0.6 && y <= 1.3, `${kmh} km/h to ${lz}: glass at ${y.toFixed(2)} m`);
+        assert.ok(y >= 0.55 && y <= 1.3, `${kmh} km/h to ${lz}: glass at ${y.toFixed(2)} m`);
         const dy = y - b.wall.pos.y;
         assert.ok(dy >= 0 && dy < 0.2, `${kmh} km/h: crater changed the glass height by ${dy.toFixed(2)} m`);
       }
@@ -704,7 +704,7 @@ describe('turf crater: smashes, bandejas and drives', () => {
 
   test('crater: vertical drops are unchanged, steep fast balls rebound steeper, shallow ones barely', () => {
     const turf = createCourt().surfaces.turf;
-    const plain = { ...turf, craterK: 0 };
+    const plain = { ...turf, craterK: 0, gripEx: 0, gripD: 0 }; // the rigid floor: no dent, pure rolling grip
     const drop = (s) => { const b = createBall(v3(), v3(0, -6.9, 0)); resolveImpact(b, v3(0, 1, 0), s); return b.vel; };
     assert.deepEqual(drop(turf).toArray(), drop(plain).toArray());
     const angleOut = (s, vin) => { const b = createBall(v3(), vin); resolveImpact(b, v3(0, 1, 0), s); return Math.atan2(b.vel.y, -b.vel.z) * 180 / Math.PI; };

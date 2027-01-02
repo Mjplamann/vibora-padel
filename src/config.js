@@ -38,7 +38,7 @@ export const BALL = {
   radius: 0.0325, // 6.35–6.77 cm diameter per FIP
   mass: 0.057, // 56.0–59.4 g
   inertiaFactor: 0.55, // I = k m r^2 (pressurised felt ball, measured for tennis balls)
-  dragCoef: 0.55,
+  dragCoef: 0.51, // free flight, new felt balls: mean 0.507, range 0.45-0.57 (Cross & Lindsey)
   airDensity: 1.2,
   maxLiftCoef: 0.35, // Magnus lift cap; CL = 1 / (2 + v / (r * |w_perp|))
   spinDecayTau: 6.0, // seconds, exponential spin decay in flight
@@ -50,7 +50,7 @@ export const BALL = {
 // Turf check: FIP drop test, 2.54 m drop must rebound 1.35–1.45 m.
 export const SURFACES = {
   turf: { e0: 0.8, eSlope: 0.0065, eMin: 0.6, eMax: 0.8, mu: 0.55 },
-  glass: { e0: 0.78, eSlope: 0.008, eMin: 0.55, eMax: 0.8, mu: 0.22 },
+  glass: { e0: 0.835, eSlope: 0.0118, eMin: 0.55, eMax: 0.82, mu: 0.22 },
   mesh: { e0: 0.42, eSlope: 0.01, eMin: 0.15, eMax: 0.45, mu: 0.35, normalJitterDeg: 14, lossJitter: 0.18 },
   netBody: { e0: 0.12, eSlope: 0, eMin: 0.05, eMax: 0.15, mu: 0.8, absorb: 0.85 },
   netCord: { e0: 0.45, eSlope: 0.01, eMin: 0.2, eMax: 0.5, mu: 0.3 },

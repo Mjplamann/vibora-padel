@@ -348,9 +348,9 @@ const ALL_DRILLS = [
     // played 1.8-2.5 m off the glass at 0.6-1.3 m (the old 7.6-8.6 m / 1.2 s feeds came off the
     // glass still rising: shoulder height 1.2 m off it, or waist height 4 m out).
     feeds: (i, rng) => ({
-      target: { x: r2(rng, 1.2, 3.0), z: r2(rng, 6.9, 7.2) },
-      flightTime: r2(rng, 1.55, 1.7),
-      spinRpm: { top: r2(rng, -300, 100), side: feedSide(i) },
+      target: { x: r2(rng, 1.2, 3.0), z: r2(rng, 7.2, 7.5) },
+      flightTime: r2(rng, 1.35, 1.5),
+      spinRpm: { top: r2(rng, 0, 400), side: feedSide(i) },
     }),
     targets: [zone('deep', 'Deep', -5, 5, -10, -6.0, 100)],
     scoring: (shot, result) => scoreBackGlass(DRILL_BY_ID['back-glass'], shot, result),
@@ -370,7 +370,7 @@ const ALL_DRILLS = [
     feeds: (i, rng) => ({
       target: { x: r2(rng, 3.8, 4.0), z: r2(rng, 6.8, 7.2) },
       flightTime: r2(rng, 1.55, 1.7),
-      spinRpm: { top: r2(rng, -300, -100), side: feedSide(i) },
+      spinRpm: { top: r2(rng, 100, 300), side: feedSide(i) },
       offsetX: -3.0,
     }),
     targets: [zone('deep', 'Deep', -5, 5, -10, -6.0, 100)],

@@ -593,14 +593,14 @@ All constants live in `src/config.js` (plus two documented local values in `src/
 |---|---|---|
 | Court | 20 × 10 m, net 0.88 m centre / 0.92 m posts, service line 6.95 m, back glass 3 m + mesh to 4 m, stepped side walls (glass 3 m at 8–10 m, 2 m at 6–8 m) | FIP Rules of Padel |
 | Ball | Ø 6.5 cm (r = 3.25 cm), 57 g, I = 0.55 m r² | FIP ball rules (6.35–6.77 cm, 56–59.4 g) |
-| Drag | F = −½ ρ C<sub>d</sub> A \|v\| v, C<sub>d</sub> = 0.55, ρ = 1.2 kg/m³ | wind-tunnel data for felt balls (Mehta & Pallis 2001; Goodwill, Chin & Haake 2004). Check: 30 m/s → 25 m/s after 10 m |
+| Drag | F = −½ ρ C<sub>d</sub> A \|v\| v, C<sub>d</sub> = 0.51, ρ = 1.2 kg/m³ | measured in free flight on new tennis balls: mean 0.507, range 0.453–0.567 (Cross & Lindsey). Check: 30 m/s → 25.3 m/s after 10 m |
 | Magnus lift | F = ½ ρ C<sub>L</sub> A \|v\|² · (ω × v)/\|ω × v\|, C<sub>L</sub> = min(0.35, 1/(2 + v/(r ω⊥))) | Štěpánek (1988) lift fit for felt balls; topspin dips, slice floats |
 | Spin decay | τ = 6 s | — |
 | Integration | 960 Hz RK2 substeps, 240 Hz world ticks, swept collisions (no tunnelling at 60 m/s) | — |
 | Bounces | Brody / Cross grip–slip model: normal impulse with speed-dependent restitution e = e₀ − k\|v<sub>n</sub>\|, tangential impulse rolls the ball (grip) or slides it with Coulomb friction (slip) | Brody (1984) "That's how the ball bounces"; Cross (2002) "Grip-slip behavior of a bouncing ball" |
-| Turf | e₀ = 0.815, μ = 0.55 | FIP drop test: 2.54 m drop must rebound 1.35–1.45 m → simulated 1.398 m (with drag) |
-| Turf "crater" | a fast, oblique ball dents the sand-filled turf: the contact normal tilts back toward the incoming ball by 0.01·\|v<sub>n</sub>\|·\|v<sub>t</sub>\| degrees (≤ 15°); e still uses the true normal speed | compliant-surface model of Penner (2002) "The run of a golf ball". Check: a 140 km/h flat smash bouncing ~3 m past the net rebounds at ~41° and clears the 4 m back wall (*por tres*); 100 km/h smashes and drives stay in |
-| Glass | e₀ = 0.78, μ = 0.22 | 10 m/s normal impact rebounds at 0.70 × — backspin comes off lower and dies close to the glass, topspin floats out |
+| Turf | e₀ = 0.815, μ = 0.55; grip: e<sub>x</sub> = 0.1, normal force 4 mm ahead of the centre | 2.54 m drop → simulated 1.405 m. FIP balls rebound 1.35–1.45 m on a **hard floor**; 11 padel courts returned 92–98 % of the hard-floor rebound (Sanchis Almenara, UPV thesis 2015), so 1.24–1.42 m. Steeper bounces keep 0.41–0.56 of the forward speed and over-spin (Cross 2003, seven tennis and lab surfaces; inferred for padel turf) |
+| Turf "crater" | a fast, oblique ball dents the sand-filled turf: the contact normal tilts back toward the incoming ball by 0.0004·\|v<sub>n</sub>\|²·\|v<sub>t</sub>\| degrees (≤ 15°); e still uses the true normal speed | compliant-surface model of Penner (2002) "The run of a golf ball". Check: a 140 km/h flat smash bouncing ~3 m past the net rebounds at ~43° and clears the 4 m back wall (*por tres*); 100 km/h smashes and drives stay in |
+| Glass | e₀ = 0.835 − 0.0118·\|v<sub>n</sub>\|, μ = 0.22 | pressurised ball on a rigid surface: about 0.8 at 3 m/s, about 0.6 at 20 m/s (Dignall 2005). 10 m/s rebounds at 0.72 ×. μ is a guess: no published value for a felt ball on court glass was found |
 | Wire mesh | e₀ = 0.42 with ±14° normal jitter and up to 18 % random loss | dead, unpredictable rebounds |
 | Net | body absorbs 85 % (ball drops on the hitter's side); top band is a 2.5 cm cylinder → cord trickles | — |
 | Racket | apparent COR 0.42 at the sweet spot, falling off toward the frame (min 0.18), face friction μ 0.45, off-centre twist | apparent-COR model (Brody, Cross & Lindsey, *The Physics and Technology of Tennis*, 2002). Check: 15 m/s ball × 15 m/s racket → 99 km/h |

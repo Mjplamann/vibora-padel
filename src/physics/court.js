@@ -41,15 +41,26 @@ export const ROLLING_RESISTANCE = { turf: 0.09, outsideFloor: 0.03 };
 export const SETTLE_SPEED = 0.25;
 
 /**
- * Sand-filled turf "crater" (see craterNormal): tilt (deg) = craterK * |v_n| * |v_t|, capped.
- * Calibrated so a 140 km/h flat smash from 2.8 m at z 2.5 that bounces 3 m past the net
+ * Sand-filled turf "crater" (see craterNormal): tilt (deg) = craterK * |v_n|^2 * |v_t|, capped.
+ * (v_n squared: how deep the ball digs in follows its downward energy. With a plain |v_n| the tilt
+ * was also large on fast shallow balls, which came up at 0.97 of their downward speed at the ITF pace
+ * test shot, 30 m/s at 16 deg; measured courts give 0.77-0.86.) Calibrated so a 140 km/h flat smash from 2.8 m at z 2.5 that bounces 3 m past the net
  * clears the 4 m back wall (por tres) while 100 km/h smashes and bandejas stay in; drives
  * (|v_n| ~4–6 m/s) tilt < 1° (rebound ~2° steeper, at most ~0.15 m higher at the back
  * glass) and the FIP drop test (no tangential speed) is unchanged.
  */
-export const TURF_CRATER = Object.freeze({ craterK: 0.01, craterMax: 15 });
+export const TURF_CRATER = Object.freeze({ craterK: 0.0004, craterMax: 15 });
 
-const DEFAULT_SURFACES = { ...SURFACES, turf: { ...SURFACES.turf, ...TURF_CRATER, e0: TURF_E0 } };
+/**
+ * Grip on steeper bounces. A pure "ends up rolling" bounce keeps 0.645 of the forward speed of a ball
+ * without spin. Measured felt balls keep 0.41-0.56 once they grip (Cross 2003, seven surfaces from
+ * smooth concrete to clay) and leave over-spinning (r w / v = 1.0-1.3), because the felt springs back
+ * (gripEx, measured 0-0.2) and the normal force acts ahead of the centre (gripD, m: 3.6-4.2 mm in the lab).
+ * Inferred for padel turf: no published angled test on a padel court was found.
+ */
+export const TURF_GRIP = Object.freeze({ gripEx: 0.1, gripD: 0.004 });
+
+const DEFAULT_SURFACES = { ...SURFACES, turf: { ...SURFACES.turf, ...TURF_CRATER, ...TURF_GRIP, e0: TURF_E0 } };
 
 // ---------------------------------------------------------------------------
 // Small pure helpers (SPEC §2.2, §2.6)
@@ -130,7 +141,7 @@ function jitterNormal(n, maxDeg, rng, out) {
  * Compliant-surface "crater" (the impact-crater model of Penner 2002, "The run of a golf
  * ball", also used for balls on clay and grass): a fast oblique ball dents sand-filled
  * turf, the dent's leading edge faces the incoming ball, so the effective contact normal
- * tilts back toward the ball by theta_c = craterK * |v_n| * |v_t| (deg), capped at
+ * tilts back toward the ball by theta_c = craterK * |v_n|^2 * |v_t| (deg), capped at
  * craterMax. Slow or shallow balls (drives, drops) barely dent the surface (< 1°); a
  * 140 km/h smash landing at ~28° (|v_n| 17, |v_t| 31 m/s) tilts it ~5°, which turns the
  * rebound ~10° steeper (30° -> 41°): the "kick" that lets a flat smash clear the 4 m back wall.
@@ -142,7 +153,7 @@ function craterNormal(v, normal, vIn, surface, out) {
   const vt = sT1.length();
   const vnAbs = -vIn;
   if (vt < 1e-6) return vnAbs;
-  const deg = Math.min(surface.craterMax || 15, surface.craterK * vnAbs * vt);
+  const deg = Math.min(surface.craterMax || 15, surface.craterK * vnAbs * vnAbs * vt);
   if (!(deg > 0)) return vnAbs;
   const th = deg * DEG;
   sT1.scale(1 / vt);
@@ -182,6 +193,18 @@ export function resolveImpact(ball, normal, surface, rng = null) {
 
   const jn = -(1 + e) * M * vn; // > 0
   sJt.copy(sVt).scale((-M * ALPHA) / (1 + ALPHA)); // impulse that makes the ball roll
+  // Measured grip (see TURF_GRIP): the gripped ball leaves over-spinning (gripEx) and the
+  // normal force acts ahead of the centre (gripD), so friction takes more pace than rolling.
+  let offset = 0;
+  if (surface.gripEx) sJt.scale(1 + surface.gripEx);
+  if (surface.gripD) {
+    sT2.copy(v).addScaled(n, -vn); // incoming velocity along the surface
+    const vt = sT2.length();
+    if (vt > 1e-6) {
+      offset = (surface.gripD * Math.min(1, vt / Math.abs(vn)) * jn) / vt; // torque impulse / vt
+      sJt.addScaled(sT2, -offset / (R * (1 + ALPHA)));
+    }
+  }
   const jRoll = sJt.length();
   const jMax = surface.mu * jn;
   let slip = false;
@@ -193,6 +216,10 @@ export function resolveImpact(ball, normal, surface, rng = null) {
   v.addScaled(n, jn / M).addScaled(sJt, 1 / M);
   sTmp.crossVectors(sRc, sJt);
   w.addScaled(sTmp, 1 / (ALPHA * M * R * R));
+  if (offset) {
+    sTmp.crossVectors(n, sT2); // forward-roll axis times vt
+    w.addScaled(sTmp, -offset / (ALPHA * M * R * R));
+  }
 
   if (surface.lossJitter) {
     const keep = rng ? 1 - rng() * surface.lossJitter : 1 - surface.lossJitter / 2;
