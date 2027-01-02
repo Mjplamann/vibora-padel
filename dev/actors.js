@@ -273,9 +273,13 @@ function strokesView() {
     : ['forehand', 'backhand', 'volley-fh', 'volley-bh', 'bandeja', 'vibora', 'smash', 'lob', 'chiquita', 'serve'].map((k) => [k, k === 'smash' ? 0.6 : 0.55]);
   const side = params.get('side') === '1';
   list.forEach(([k, ph], i) => {
-    const h = createHumanoid({ shirt: i % 2 ? '#2fb6c8' : '#f2f2f2', handed: params.get('lefty') === '1' ? 'left' : 'right' });
-    const st = { pos: v3(-6.75 + i * 1.5, 0, -6), facing: side ? -Math.PI / 2 : 0, vel: v3(), holding: 'swing', stroke: k, swingPhase: ph };
-    for (let f = 0; f < 60; f++) h.update(st, 1 / 60);
+    // ?style=N: one captured playing style for the whole strip; ?react=celebrate|frustrate&pick=N: a reaction over time.
+    const h = createHumanoid({ shirt: i % 2 ? '#2fb6c8' : '#f2f2f2', handed: params.get('lefty') === '1' ? 'left' : 'right', strokeStyle: Number(params.get('style') || 0) });
+    const rk = params.get('react');
+    const st = rk ? { pos: v3(-6.75 + i * 1.5, 0, -6), facing: side ? -Math.PI / 2 : 0, vel: v3(), holding: 'ready', stroke: null, swingPhase: 0 }
+      : { pos: v3(-6.75 + i * 1.5, 0, -6), facing: side ? -Math.PI / 2 : 0, vel: v3(), holding: 'swing', stroke: k, swingPhase: ph };
+    const t0 = Number(params.get('pick') || 0) / 3;
+    for (let f = 0; f < 60; f++) h.update(st, 1 / 60, rk ? { time: t0 + 0.25 + i * 0.26, cue: { react: { kind: rk, t0, dur: 3.2 } } } : undefined);
     scene.add(h.root);
   });
   camera.position.set(0, 1.6, 6.5);

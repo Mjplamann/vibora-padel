@@ -66,6 +66,11 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Every athlete has their own swing, and reacts to the point.** The captured strokes now come
+  in four playing styles (24 captured swings from both packs): each athlete swings one captured
+  player's forehand, backhand, volleys and overheads, so the four people on court no longer move
+  alike. After a point, players react with captured celebrations and frustrations (17 clips),
+  a different one each time. 38 of the purchased clips are in use.
 - **Photographed floors.** The club hall's concrete and the sunset terrace's paving are now real
   photographed surfaces (Poly Haven, CC0: colour, normal and roughness), loaded over the
   procedural ones so nothing waits on them. `?photo=0` shows the old surfaces.

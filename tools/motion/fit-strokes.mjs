@@ -30,32 +30,35 @@ function mockHuman() {
   return { root, rig, bones, handQuat: { R: handBindQuat('R'), L: handBindQuat('L') }, scale: 1, handed: 'right' };
 }
 const r = racketInHand('right');
-function gapAt(name, p) {
+function gapAt(name, p, keys, style) {
   const human = mockHuman();
+  human.strokeStyle = style;
   const anim = createActorAnimator(human);
   const state = { pos: { x: 1, y: 0, z: -6 }, vel: { x: 0, y: 0, z: 0 }, facing: 0, stroke: name, swingPhase: p, holding: 'swing', handed: 'right' };
   for (let i = 0; i < 70; i++) anim.update(state, 1 / 60, { time: i / 60, ball: { x: 1.4, y: 1, z: -5.5 } });
   human.root.updateMatrixWorld(true);
   const hand = human.bones.handR, q = new THREE.Quaternion(); hand.getWorldQuaternion(q);
   const grip = new THREE.Vector3().copy(r.pos).applyQuaternion(human.handQuat.R).applyQuaternion(q).add(hand.getWorldPosition(new THREE.Vector3()));
-  const o = S.sampleStroke(S.STROKES[name], p, S.strokeSample());
+  const o = S.sampleStroke(keys, p, S.strokeSample());
   const gb = [-(grip.x - 1), grip.y, grip.z + 6];
   return [o.g[0] - gb[0], o.g[1] + o.jump - gb[1], o.g[2] - gb[2]];
 }
-const out = JSON.parse(JSON.stringify(MOCAP_STROKES));
+// The module's own key objects are fitted in place: the animator reads them through strokeVariant.
+const out = MOCAP_STROKES;
+let styleIndex = -1;
 for (const [setName, set] of Object.entries(out)) {
+  styleIndex++;
   for (const [name, keys] of Object.entries(set)) {
-    S.STROKES[name] = keys;
     let worst0 = 0, worst1 = 0;
     for (const k of keys) {
       if (k.p === 0 || k.p === 1) continue;
-      let g = gapAt(name, k.p);
+      let g = gapAt(name, k.p, keys, styleIndex);
       worst0 = Math.max(worst0, Math.hypot(...g));
       for (let it = 0; it < 5 && Math.hypot(...g) > 0.012; it++) {
         k.sx = +(k.sx + g[0] * 0.9).toFixed(3); k.sz = +(k.sz + g[2] * 0.9).toFixed(3);
         const lim = Math.hypot(k.sx, k.sz); if (lim > 0.7) { k.sx = +(k.sx * 0.7 / lim).toFixed(3); k.sz = +(k.sz * 0.7 / lim).toFixed(3); }
         if (it >= 1 && Math.abs(g[1]) > 0.012) k.g[1] = +(k.g[1] - g[1] * 0.9).toFixed(3);
-        g = gapAt(name, k.p);
+        g = gapAt(name, k.p, keys, styleIndex);
       }
       worst1 = Math.max(worst1, Math.hypot(...g));
     }
@@ -75,4 +78,5 @@ for (const [setName, set] of Object.entries(out)) {
   }
   body += '  },\n';
 }
-fs.writeFileSync(R + 'src/render/animation/strokesMocap.js', head + body + '};\n');
+const tail = src.slice(src.indexOf('export const MOCAP_REACTIONS'));
+fs.writeFileSync(R + 'src/render/animation/strokesMocap.js', head + body + '};\n' + tail);

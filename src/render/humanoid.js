@@ -23,7 +23,7 @@ import { buildActorRacket } from './actorRacket.js';
  */
 export function createHumanoid({
   shirt, shorts, skin, cap, shoe, accent, kit = null, seed = 'humanoid', handed = 'right', racket = null, racketColor = '#e8572a',
-  height = null, lod = 'auto',
+  height = null, lod = 'auto', strokeStyle = null,
 } = {}) {
   const base = {};
   if (shirt) base.shirt = shirt;
@@ -39,6 +39,8 @@ export function createHumanoid({
   const racketObj = racket || buildActorRacket({ color: racketColor });
   racketObj.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   const human = createSkinnedHuman({ kit: k, handed, height, lod, racket: racketObj });
+  // A playing style can be given; otherwise it follows from the kit (animator.js strokeStyleOf).
+  if (Number.isInteger(strokeStyle)) human.strokeStyle = strokeStyle;
   const animator = createActorAnimator(human);
   const ctx0 = {};
 

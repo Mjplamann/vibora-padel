@@ -13,7 +13,7 @@
 // (not onto the hip) through the contact, opening back for balance on the one-handed backhand.
 // Off-hand heights are from the floor: a jumping stroke (smash) adds its jump to them.
 
-import { MOCAP_STROKES } from './strokesMocap.js';
+import { MOCAP_STROKES, MOCAP_REACTIONS } from './strokesMocap.js';
 
 const READY = { g: [0.06, 1.1, 0.31], a: [-0.28, 0.78, 0.52], n: [-0.9, 0.1, 0.35], turn: 0, hip: 0, off: 'throat', crouch: 0.6, lean: 0.12 };
 const k = (p, o) => ({ ...READY, jump: 0, p, ...o });
@@ -127,6 +127,29 @@ export function setStrokeSet(name) {
   return strokeSet;
 }
 export const currentStrokeSet = () => strokeSet;
+
+/** Captured playing styles (strokesMocap.js sets), one per athlete: the same stroke, a different player's swing. */
+export const STROKE_STYLES = Object.freeze(Object.keys(MOCAP_STROKES));
+/**
+ * The keys of a stroke for an athlete's style (an integer: animator.js strokeStyleOf). A style
+ * without that stroke uses the default captured one; with the authored set on, everyone swings
+ * the authored strokes.
+ */
+export function strokeVariant(name, style = 0) {
+  if (strokeSet === 'authored' || !STROKE_STYLES.length) return STROKES[name];
+  const n = name === 'glass-fh' ? 'forehand' : name === 'glass-bh' ? 'backhand' : name;
+  const set = MOCAP_STROKES[STROKE_STYLES[((style % STROKE_STYLES.length) + STROKE_STYLES.length) % STROKE_STYLES.length]];
+  return (set && set[n]) || STROKES[name];
+}
+/**
+ * A captured reaction after a point: { dur, keys } for 'celebrate' | 'frustrate', picked by an
+ * integer (the athlete and the moment), or null with the authored set on.
+ */
+export function reactionVariant(kind, pick = 0) {
+  const list = strokeSet === 'authored' ? null : MOCAP_REACTIONS[kind];
+  if (!list || !list.length) return null;
+  return list[((pick % list.length) + list.length) % list.length];
+}
 setStrokeSet(DEFAULT_STROKE_SET);
 
 export const STROKE_NAMES = Object.keys(STROKES);

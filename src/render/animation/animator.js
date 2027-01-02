@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { BONES, LIMBS, handBindBasis } from '../humanModel.js';
 import { racketInHand, cradleInRacketMatrix } from '../handPose.js';
-import { STROKES, sampleStroke, strokeSample, readySample, strokeFamily, STANCES, contactPhase } from './strokes.js';
+import { STROKES, sampleStroke, strokeSample, readySample, strokeFamily, STANCES, contactPhase, strokeVariant, reactionVariant } from './strokes.js';
 import { createStepper } from './stepper.js';
 import { envelope } from './director.js';
 
@@ -326,6 +326,7 @@ export function createActorAnimator(human) {
   let shiftS = 0; // weight shift along the stroke (-1 back foot .. 1 front foot)
   let heelS = 0; // back-heel lift through the follow-through (rad)
   const phaseOff = (hashPhase(human) % 1000) / 1000 * 6.283; // idle rhythms differ per person
+  const style = strokeStyleOf(human); // which captured player's swings this athlete has
 
   // Ball for the serve routine.
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.033, 14, 10), new THREE.MeshStandardMaterial({ color: '#d8f03c', roughness: 0.75, emissive: '#2a3005' }));
@@ -373,8 +374,23 @@ export function createActorAnimator(human) {
   function toward(arr, x, y, z, w) {
     arr[0] += (x - arr[0]) * w; arr[1] += (y - arr[1]) * w; arr[2] += (z - arr[2]) * w;
   }
-  function gesture(kind, w, t) {
+  const react = strokeSample();
+  function gesture(kind, w, t, at = 0) {
     if (w <= 0) return;
+    // A captured reaction (strokes.js reactionVariant): this athlete's own, a different one each point.
+    const cap = reactionVariant(kind, style + Math.round(at * 3));
+    if (cap) {
+      sampleStroke(cap.keys, clamp(t / cap.dur, 0, 1), react);
+      for (let j = 0; j < 3; j++) {
+        tgt.g[j] += (react.g[j] - tgt.g[j]) * w; tgt.a[j] += (react.a[j] - tgt.a[j]) * w;
+        tgt.n[j] += (react.n[j] - tgt.n[j]) * w; tgt.off[j] += (react.off[j] - tgt.off[j]) * w;
+      }
+      tgt.offThroat *= 1 - w;
+      tgt.turn += (react.turn - tgt.turn) * w; tgt.hip += (react.hip - tgt.hip) * w;
+      tgt.crouch += (react.crouch - tgt.crouch) * w; tgt.lean += (react.lean - tgt.lean) * w;
+      tgt.jump += (react.jump - tgt.jump) * w;
+      return;
+    }
     if (kind === 'celebrate') {
       const pump = Math.max(0, Math.sin(t * Math.PI * 2 * 2.1));
       toward(tgt.g, 0.26, 1.62 + 0.06 * pump, 0.26, w);
@@ -423,7 +439,7 @@ export function createActorAnimator(human) {
     const fx = Math.sin(yawS), fz = Math.cos(yawS);
     const vF = vx * fx + vz * fz, vR = vx * -fz + vz * fx;
     const holding = state.holding || 'ready';
-    const keys = holding === 'swing' && state.stroke ? STROKES[state.stroke] : null;
+    const keys = holding === 'swing' && state.stroke ? strokeVariant(state.stroke, style) : null;
     const cue = ctx.cue || null;
 
     // ---- upper body target
@@ -447,7 +463,7 @@ export function createActorAnimator(human) {
       } else servePrep = true;
     }
     if (stroke && STROKES[stroke]) {
-      sampleStroke(STROKES[stroke], clamp(phase, 0, 1), tgt);
+      sampleStroke(strokeVariant(stroke, style), clamp(phase, 0, 1), tgt);
       // A swing that starts late (hand feeds and AI serves begin at the contact phase) sweeps in
       // over ~0.2 s instead of snapping to the contact pose.
       if (stroke !== lastStroke || phase < lastPhase - 0.05) lateStart = phase > 0.25 ? time : -Infinity;
@@ -496,7 +512,7 @@ export function createActorAnimator(human) {
         tgt.turn = 30; tgt.hip = 18; tgt.crouch = 0.3; tgt.lean = 0.18;
       }
       // Reactions between points.
-      if (cue && cue.react) gesture(cue.react.kind, envelope(time, cue.react.t0, cue.react.dur), time - cue.react.t0);
+      if (cue && cue.react) gesture(cue.react.kind, envelope(time, cue.react.t0, cue.react.dur), time - cue.react.t0, cue.react.t0);
     }
     // Split-step: a little deeper on the landing.
     let hop = false;
@@ -754,6 +770,13 @@ function smoothstep(e0, e1, x) {
 }
 
 /** A stable per-person number (idle rhythm offsets). */
+/** An athlete's playing style (strokes.js strokeVariant): human.strokeStyle when set, else from their kit. */
+export function strokeStyleOf(human) {
+  if (human && Number.isInteger(human.strokeStyle)) return human.strokeStyle;
+  if (!human || !human.kit) return 0;
+  return hashPhase(human) % 97;
+}
+
 function hashPhase(human) {
   const k = human && human.kit ? JSON.stringify([human.kit.shirt, human.kit.skin, human.kit.hair, human.kit.body]) : 'x';
   let h = 2166136261;

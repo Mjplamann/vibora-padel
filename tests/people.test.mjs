@@ -157,7 +157,7 @@ test('realistic bind: the pose solver puts the racket on the stroke grip and kee
       (b.parent >= 0 ? list[b.parent] : rig).add(list[i]);
     });
     const q = (b) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...b.X), new THREE.Vector3(...b.Y), new THREE.Vector3(...b.Z)));
-    const human = { root, rig, bones, handQuat: { R: q(bind.handBasis.R), L: q(bind.handBasis.L) }, scale: 1, handed, bind, kit: { body } };
+    const human = { root, rig, bones, handQuat: { R: q(bind.handBasis.R), L: q(bind.handBasis.L) }, scale: 1, handed, bind, kit: { body }, strokeStyle: 0 };
     const anim = createActorAnimator(human);
     const state = { pos: { x: 1, y: 0, z: -6 }, vel: { x: 0, y: 0, z: 0 }, facing: 0, stroke: 'forehand', swingPhase: 0.55, holding: 'swing', handed };
     for (let i = 0; i < 90; i++) anim.update(state, 1 / 60, { time: i / 60, ball: { x: 1.4, y: 1, z: -5.5 } });
