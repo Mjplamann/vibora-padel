@@ -23,7 +23,7 @@ const wrapPi = (a) => {
 };
 const B = Object.fromEntries(BONES.map((b, i) => [b.name, i]));
 const SIDES = Object.freeze(['R', 'L']);
-const SCALARS = Object.freeze(['turn', 'hip', 'crouch', 'lean', 'jump']);
+const SCALARS = Object.freeze(['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz']);
 
 // ------------------------------------------------------------------ pose solver
 
@@ -550,7 +550,11 @@ export function createActorAnimator(human) {
     if (!initialized) {
       stepper.reset(px, pz, yawS + runTurn, stance);
     }
-    stepIn.x = px; stepIn.z = pz; stepIn.vx = vx; stepIn.vz = vz; stepIn.yaw = yawS + runTurn;
+    // A captured stroke carries the hips over the stance (sx right, sz forward): the feet follow
+    // that body, so the player steps into the ball instead of reaching for it.
+    const sK = solver.bodyScale * (human.scale || 1);
+    const sxW = (cur.sx || 0) * mir * sK, szW = (cur.sz || 0) * sK;
+    stepIn.x = px + sxW * -fz + szW * fx; stepIn.z = pz + sxW * fx + szW * fz; stepIn.vx = vx; stepIn.vz = vz; stepIn.yaw = yawS + runTurn;
     stepIn.hop = hop; stepIn.jump = cur.jump;
     const st = stepper.update(dt, stepIn);
 
@@ -559,7 +563,7 @@ export function createActorAnimator(human) {
     const limbs = solver.limbs;
     const bs = solver.bodyScale; // stroke targets are authored for a 1.80 m body
     const crouchDrop = (cur.crouch * 0.13 + Math.max(0, st.stride - 0.55) * 0.12) * bs;
-    T.hipsPos.set(-st.sway * 0.5 * bs, limbs.hipY - crouchDrop + (st.bob + st.hopY) * bs + cur.jump * bs, (-0.02 - cur.lean * 0.05) * bs);
+    T.hipsPos.set((-st.sway * 0.5 - mir * (cur.sx || 0)) * bs, limbs.hipY - crouchDrop + (st.bob + st.hopY) * bs + cur.jump * bs, (-0.02 - cur.lean * 0.05 + (cur.sz || 0)) * bs);
     // Weight transfer (toward the front foot: forward, and to the open side for the forehand family).
     const frontSide = fam === 'bh' || fam === 'vbh' ? -1 : 1;
     T.hipsPos.z += shiftS * 0.055 * bs;

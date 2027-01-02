@@ -66,6 +66,14 @@ leaves the device (MediaPipe's built-in usage logging to Google is blocked local
 
 ### What's new
 
+- **Motion-captured strokes.** Forehand, backhand, both volleys, bandeja, víbora, smash, lob and
+  chiquita are now real swings: the racket's path, the shoulder and hip turn, the knee bend, the
+  lean, the free arm and the step into the ball come from motion capture of tennis players
+  (Motion Cast's Tennisman and Tenniswoman packs, bought for this game), re-timed to each stroke's contact and
+  carried onto the padel racket's shorter reach. The hips travel over the stance and the feet
+  follow, so players step into the ball. The serve stays hand-made (a padel serve is underhand).
+  Only the derived stroke keys are in this repository (`src/render/animation/strokesMocap.js`);
+  the purchased clips are not. `?strokes=authored` brings the old strokes back for comparison.
 - **Glasses and a Joy-Con together.** The racket page (`?joycon=1`) now has **PLAY IN VITURE
   GLASSES**: glasses mode on, the court through your own eyes, and the glasses' head tracking
   asked for (Chrome or Edge), plus a **3D** switch for side-by-side. The Joy-Con's thumb stick

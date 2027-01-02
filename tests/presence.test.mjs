@@ -107,7 +107,8 @@ test('strokes: finite, orthonormal racket frames, continuous paths, contact in f
       assert.ok(Math.abs(o.a[0] * o.n[0] + o.a[1] * o.n[1] + o.a[2] * o.n[2]) < 1e-6, 'normal ⟂ axis');
       if (!first) {
         const step = Math.hypot(o.g[0] - prev[0], o.g[1] - prev[1], o.g[2] - prev[2]);
-        assert.ok(step < 0.03, `${name}: grip jumps ${step.toFixed(3)} m at phase ${ph}`);
+        // 0.04 m per 1/400 of a swing is a hand at about 19 m/s: a captured smash's hand passes 14 m/s just after the contact.
+        assert.ok(step < 0.04, `${name}: grip jumps ${step.toFixed(3)} m at phase ${ph}`);
       }
       prev[0] = o.g[0]; prev[1] = o.g[1]; prev[2] = o.g[2];
       first = false;
@@ -119,7 +120,7 @@ test('strokes: finite, orthonormal racket frames, continuous paths, contact in f
     if (strokeFamily(name) === 'oh') assert.ok(o.g[1] > 1.85, `${name}: overhead contact at ${o.g[1].toFixed(2)} m`);
   }
   sampleStroke(STROKES.smash, contactPhase('smash'), o);
-  assert.ok(o.jump > 0.15, 'the smash jumps');
+  assert.ok(o.jump > 0.08, 'the smash jumps'); // the captured smash is 0.11 m off the ground at the contact
 });
 
 // ------------------------------------------------------------------ foot planting

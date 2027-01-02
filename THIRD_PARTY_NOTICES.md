@@ -46,3 +46,10 @@ Notes
 - "VÍBORA" and the racket graphics are this project's own designs; no real brand is depicted.
   "VITURE" is named only to say which glasses work with the experimental glasses mode; no VITURE
   logo or trade dress is used.
+
+## Motion Cast: Tennisman Animations (#13 Vol. 1) and Tenniswoman Animations (#01 Vol. 1)
+
+Stroke keys in `src/render/animation/strokesMocap.js` are derived from motion-capture clips of these
+packs (Motion Cast, purchased on Superhive under its Royalty Free license). The clips themselves are
+not part of this repository and may not be redistributed; only the derived keys (racket path, body
+turn, crouch, lean, off hand and hip travel, in this game's own stroke format) are included.

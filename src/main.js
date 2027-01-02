@@ -34,6 +34,7 @@ import { installGlasses } from './xr/boot.js';
 // Swipe mode for phones and tablets (iPhone first): touch input, chase camera, mobile render tier.
 import { createMobile, savePrefs } from './app/mobile.js';
 import { isRacketSearch } from './app/mobile.js';
+import { setStrokeSet } from './render/animation/strokes.js';
 import { QUALITY } from './render/scene.js';
 // Round 4: career, arcade, progression, achievements.
 import { createProgress, xpForSession, levelOf, rankTitle, RACKETS, OUTFITS, racketById, outfitById, unlockText } from './game/progression.js';
@@ -92,6 +93,11 @@ let human = null;
 let fallback = null;
 let debug = null;
 let pwa = null; // app packaging: service worker, install button, display mode
+// ?strokes=authored: the hand-made strokes instead of the motion-captured ones (render/animation/strokes.js).
+{
+  const ss = new URLSearchParams(location.search).get('strokes');
+  if (ss) setStrokeSet(ss);
+}
 let xrBoot = null; // glasses mode (src/xr/boot.js): app.xr, recentre keys, stereo HUD, panels
 let glassTargets = null; // Glass Breaker targets (render/glassTargets.js)
 let director = null; // automatic replays of special moments (app/replay.js)

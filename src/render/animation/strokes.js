@@ -13,8 +13,13 @@
 // (not onto the hip) through the contact, opening back for balance on the one-handed backhand.
 // Off-hand heights are from the floor: a jumping stroke (smash) adds its jump to them.
 
+import { MOCAP_STROKES } from './strokesMocap.js';
+
 const READY = { g: [0.06, 1.1, 0.31], a: [-0.28, 0.78, 0.52], n: [-0.9, 0.1, 0.35], turn: 0, hip: 0, off: 'throat', crouch: 0.6, lean: 0.12 };
 const k = (p, o) => ({ ...READY, jump: 0, p, ...o });
+
+/** The set athletes swing with unless told otherwise (?strokes=authored brings the old ones back). */
+export const DEFAULT_STROKE_SET = 'captured';
 
 export const STROKES = {
   forehand: [
@@ -104,8 +109,25 @@ export const STROKES = {
     k(1),
   ],
 };
-STROKES['glass-fh'] = STROKES.forehand;
-STROKES['glass-bh'] = STROKES.backhand;
+/** The hand-authored strokes (the serve stays one: a padel serve is underhand, the captured one is not). */
+export const AUTHORED_STROKES = Object.freeze({ ...STROKES });
+/** Stroke sets: 'authored', or a captured player (strokesMocap.js). */
+export const STROKE_SETS = Object.freeze(['authored', ...Object.keys(MOCAP_STROKES)]);
+let strokeSet = 'authored';
+/**
+ * Switches every athlete's strokes to a set (in place: STROKES is read live). A captured set
+ * replaces the strokes it has; the rest stay authored.
+ */
+export function setStrokeSet(name) {
+  const set = MOCAP_STROKES[name] || null;
+  for (const k of Object.keys(AUTHORED_STROKES)) STROKES[k] = (set && set[k]) || AUTHORED_STROKES[k];
+  STROKES['glass-fh'] = STROKES.forehand;
+  STROKES['glass-bh'] = STROKES.backhand;
+  strokeSet = set ? name : 'authored';
+  return strokeSet;
+}
+export const currentStrokeSet = () => strokeSet;
+setStrokeSet(DEFAULT_STROKE_SET);
 
 export const STROKE_NAMES = Object.keys(STROKES);
 /** Phase of the ball contact per stroke (coach.js SWING). */
@@ -142,7 +164,7 @@ export const STANCES = Object.freeze({
 });
 
 const CHANNELS_V = ['g', 'a', 'n'];
-const CHANNELS_S = ['turn', 'hip', 'crouch', 'lean', 'jump'];
+const CHANNELS_S = ['turn', 'hip', 'crouch', 'lean', 'jump', 'sx', 'sz'];
 
 function catmull(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
@@ -151,7 +173,7 @@ function catmull(p0, p1, p2, p3, t) {
 
 /** Fresh output object for sampleStroke. */
 export function strokeSample() {
-  return { g: [0, 0, 0], a: [0, 1, 0], n: [0, 0, 1], turn: 0, hip: 0, crouch: 0, lean: 0, jump: 0, off: [0, 0, 0], offThroat: 1 };
+  return { g: [0, 0, 0], a: [0, 1, 0], n: [0, 0, 1], turn: 0, hip: 0, crouch: 0, lean: 0, jump: 0, sx: 0, sz: 0, off: [0, 0, 0], offThroat: 1 };
 }
 
 /**
@@ -202,6 +224,6 @@ export function readySample(out = strokeSample()) {
   const d = out.n[0] * out.a[0] + out.n[1] * out.a[1] + out.n[2] * out.a[2];
   out.n[0] -= out.a[0] * d; out.n[1] -= out.a[1] * d; out.n[2] -= out.a[2] * d;
   normalize3(out.n);
-  out.turn = 0; out.hip = 0; out.crouch = READY.crouch; out.lean = READY.lean; out.jump = 0; out.offThroat = 1;
+  out.turn = 0; out.hip = 0; out.crouch = READY.crouch; out.lean = READY.lean; out.jump = 0; out.sx = 0; out.sz = 0; out.offThroat = 1;
   return out;
 }

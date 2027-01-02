@@ -11,9 +11,12 @@ import { createBallView } from '../src/render/ballView.js';
 import { buildBallMachine } from '../src/render/machineView.js';
 
 import { setActorQuality } from '../src/render/actorKit.js';
+import { setStrokeSet } from '../src/render/animation/strokes.js';
 
 const params = new URLSearchParams(location.search);
 if (params.get('quality')) setActorQuality(params.get('quality'));
+// ?set=authored|captured: which stroke set the athletes swing with (strokes.js setStrokeSet).
+if (params.get('set')) setStrokeSet(params.get('set'));
 const view = params.get('view') || 'all';
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
